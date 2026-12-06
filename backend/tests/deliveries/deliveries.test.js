@@ -11,7 +11,7 @@ import {
 // --- Machine a etats + schemas (purs) ---------------------------------------
 
 const tx = {
-  delivery: { findUnique: jest.fn(), updateMany: jest.fn() },
+  delivery: { findUnique: jest.fn(), updateMany: jest.fn(), update: jest.fn() },
   user: { findFirst: jest.fn() },
   order: { findUnique: jest.fn(), updateMany: jest.fn() },
   orderStatusHistory: { create: jest.fn() },
@@ -23,6 +23,12 @@ const prismaMock = {
 };
 
 jest.unstable_mockModule('../../src/core/prisma.js', () => ({ prisma: prismaMock }));
+const eventsMock = {
+  orderDelivered: jest.fn(),
+  orderOutForDelivery: jest.fn(),
+  deliveryAccepted: jest.fn(),
+};
+jest.unstable_mockModule('../../src/modules/notifications/orderEvents.js', () => eventsMock);
 
 const service = await import('../../src/modules/deliveries/service.js');
 
@@ -105,7 +111,7 @@ describe('assignCourier (F-43)', () => {
     const result = await service.assignCourier(DELIVERY_ID);
 
     expect(tx.user.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { role: 'COURIER', status: 'ACTIVE' } }),
+      expect.objectContaining({ where: { role: 'COURIER', status: 'ACTIVE', isAvailable: true } }),
     );
     expect(tx.delivery.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -184,13 +190,37 @@ describe('validateDelivery (F-45)', () => {
     order: { id: ORDER_ID, number: 'CMD-1', clientId: 'c', status: 'DELIVERING' },
   };
 
-  it('Code de confirmation invalide -> 400', async () => {
-    tx.delivery.findUnique.mockResolvedValue(delivering);
+  it('Code de confirmation invalide -> 400 et essai compte', async () => {
+    tx.delivery.findUnique.mockResolvedValue({ ...delivering, codeAttempts: 1 });
     await expect(service.validateDelivery(DELIVERY_ID, COURIER_ID, '9999')).rejects.toMatchObject({
       status: 400,
       message: 'Code de confirmation invalide',
+      details: { remainingAttempts: 3 },
+    });
+    expect(tx.delivery.update).toHaveBeenCalledWith({
+      where: { id: DELIVERY_ID },
+      data: { codeAttempts: 2 },
     });
     expect(tx.delivery.updateMany).not.toHaveBeenCalled();
+    expect(eventsMock.orderDelivered).not.toHaveBeenCalled();
+  });
+
+  it('5 essais epuises -> 409 meme avec le bon code', async () => {
+    tx.delivery.findUnique.mockResolvedValue({ ...delivering, codeAttempts: 5 });
+    await expect(service.validateDelivery(DELIVERY_ID, COURIER_ID, '1234')).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(tx.delivery.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('paiement a la livraison : encaissement obligatoire', async () => {
+    tx.delivery.findUnique.mockResolvedValue({
+      ...delivering,
+      order: { ...delivering.order, paymentMethod: 'CASH' },
+    });
+    await expect(service.validateDelivery(DELIVERY_ID, COURIER_ID, '1234')).rejects.toMatchObject({
+      status: 400,
+    });
   });
 
   it('Livreur non assigné -> 409', async () => {
@@ -220,5 +250,6 @@ describe('validateDelivery (F-45)', () => {
     expect(tx.orderStatusHistory.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ status: 'DELIVERED' }) }),
     );
+    expect(eventsMock.orderDelivered).toHaveBeenCalledWith(ORDER_ID);
   });
 });

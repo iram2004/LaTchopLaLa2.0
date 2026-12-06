@@ -1,17 +1,14 @@
-// Espace livreur sous /livreur : courses disponibles, statut de livraison.
-import { PendingAuthPage } from '../../features/auth/AuthPages.jsx';
+// Espace livreur sous /livreur (role COURIER uniquement).
+import { CourierPage } from '../../features/courier/CourierPage.jsx';
+import { RoleGate } from '../providers.jsx';
 
 export const courierRoutes = [
   {
     path: '/livreur',
     element: (
-      <PendingAuthPage
-        actionHref="/"
-        actionLabel="Retour à l’accueil"
-        description="Votre espace livreur sera disponible après la mise en place du tableau de bord."
-        statusMessage="La connexion est acceptée, mais le tableau de bord livreur n’est pas encore disponible."
-        title="Espace Livreur"
-      />
+      <RoleGate role="COURIER">
+        <CourierPage />
+      </RoleGate>
     ),
   },
 ];

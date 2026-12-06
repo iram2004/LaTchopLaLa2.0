@@ -1,5 +1,6 @@
 // Schemas Zod de validation des entrees du module "restaurants".
 import { z } from 'zod';
+import { paginationQuery, periodQuery } from '../../core/pagination.js';
 
 export const restaurantListQuerySchema = z
   .object({
@@ -10,6 +11,8 @@ export const restaurantListQuerySchema = z
     minRating: z.coerce.number().min(0).max(5).optional(),
     minPrice: z.coerce.number().int().min(0).optional(),
     maxPrice: z.coerce.number().int().min(0).optional(),
+    // F-11 : filtre d'ouverture optionnel (true par defaut, all = ouverts et fermes)
+    open: z.enum(['true', 'false', 'all']).optional(),
   })
   .refine(
     ({ minPrice, maxPrice }) =>
@@ -59,3 +62,11 @@ export const updateRestaurantSchema = z
   .refine((input) => Object.keys(input).length > 0, {
     message: 'Au moins un champ doit etre fourni',
   });
+
+export const periodQuerySchema = z.object(periodQuery);
+
+export const adminRestaurantListQuerySchema = z.object({
+  ...paginationQuery,
+  status: z.enum(['PENDING', 'ACTIVE', 'SUSPENDED']).optional(),
+  search: z.string().trim().min(1).max(100).optional(),
+});

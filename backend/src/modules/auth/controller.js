@@ -57,3 +57,20 @@ export async function resetPassword(req, res, next) {
     return next(error);
   }
 }
+
+export async function registerPartner(req, res, next) {
+  try {
+    const result = await authService.registerPartner(req.body);
+    return res.status(201).json(result);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function me(req, res, next) {
+  try {
+    return res.status(200).json(await authService.me(req.user.id));
+  } catch (error) {
+    return next(error);
+  }
+}

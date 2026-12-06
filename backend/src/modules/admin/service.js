@@ -2,14 +2,15 @@
 // Aucune autre logique ici ; aucun statut invente : on utilise les enums Prisma reels
 // (Role, UserStatus, OrderStatus, PaymentStatus, DeliveryStatus, RestaurantStatus, PromoType)
 // et les constantes de ../../core/constants/. On ne modifie aucun autre module.
-import nodemailer from 'nodemailer';
 import { prisma } from '../../core/prisma.js';
 import { badRequest, notFound, conflict } from '../../core/errors.js';
 import { ROLES } from '../../core/constants/roles.js';
 import { ORDER_STATUS, canTransition } from '../../core/constants/orderStatus.js';
 import { PAYMENT_STATUS } from '../../core/constants/paymentStatus.js';
-import { env } from '../../config/env.js';
+import { pageArgs, paginated, periodWhere } from '../../core/pagination.js';
 import { getPaymentProvider } from '../payments/providers/index.js';
+import { notify } from '../notifications/service.js';
+import * as orderEvents from '../notifications/orderEvents.js';
 
 // Roles d'un "partenaire" (F-04) : restaurateur ou livreur.
 const PARTNER_ROLES = [ROLES.RESTAURATEUR, ROLES.COURIER];
@@ -57,38 +58,7 @@ const COMPLAINT_TRANSITIONS = Object.freeze({
 
 // --- Helpers internes -------------------------------------------------------
 
-// Notification best-effort (modele Notification) + e-mail best-effort.
-// N'echoue jamais : une notification ne doit pas annuler l'action admin.
-let mailer = null;
-function getMailer() {
-  if (mailer) return mailer;
-  mailer = nodemailer.createTransport({
-    host: env.SMTP_HOST,
-    port: env.SMTP_PORT,
-    auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASS } : undefined,
-  });
-  return mailer;
-}
-
-async function notify(userId, type, content, { email, subject } = {}) {
-  try {
-    await prisma.notification.create({ data: { userId, type, content } });
-  } catch {
-    // notification non bloquante
-  }
-  if (email) {
-    try {
-      await getMailer().sendMail({
-        from: env.MAIL_FROM,
-        to: email,
-        subject: subject ?? content,
-        text: content,
-      });
-    } catch {
-      // e-mail non bloquant
-    }
-  }
-}
+// Les notifications passent par le service central (base + SSE + e-mail, best-effort).
 
 // Detecte la violation d'unicite Prisma (ex. code promo deja existant).
 function isUniqueConstraintError(err) {
@@ -110,10 +80,11 @@ function sanitizeUser(user) {
 
 // --- F-04 : validation d'un compte professionnel ---------------------------
 
-export async function validatePartner(userId, actorId) {
+export async function validatePartner(userId, actorId, { anyRole = false } = {}) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw notFound('Utilisateur introuvable');
-  if (!PARTNER_ROLES.includes(user.role)) {
+  if (user.role === ROLES.ADMIN) throw badRequest('Un compte administrateur ne se gere pas ici');
+  if (!anyRole && !PARTNER_ROLES.includes(user.role)) {
     throw badRequest('Seul un compte restaurateur ou livreur peut etre valide');
   }
   if (user.status === USER_STATUS_ACTIVE) {
@@ -124,21 +95,22 @@ export async function validatePartner(userId, actorId) {
     where: { id: userId },
     data: { status: USER_STATUS_ACTIVE },
   });
-  await notify(
-    user.id,
-    'ACCOUNT_VALIDATED',
-    'Votre compte professionnel a ete valide. Vous pouvez maintenant vous connecter.',
-    { email: user.email, subject: 'LaTchopLaLa - compte valide' },
-  );
+  await notify(user.id, {
+    type: 'ACCOUNT_VALIDATED',
+    content: 'Votre compte a ete valide. Vous pouvez maintenant vous connecter.',
+    email: user.email,
+    subject: 'LaTchopLaLa - compte valide',
+  });
   return { ...sanitizeUser(updated), actorId };
 }
 
 // --- F-52 : suspendre un compte professionnel ------------------------------
 
-export async function suspendPartner(userId, actorId) {
+export async function suspendPartner(userId, actorId, { anyRole = false } = {}) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw notFound('Utilisateur introuvable');
-  if (!PARTNER_ROLES.includes(user.role)) {
+  if (user.role === ROLES.ADMIN) throw badRequest('Un compte administrateur ne se gere pas ici');
+  if (!anyRole && !PARTNER_ROLES.includes(user.role)) {
     throw badRequest('Seul un compte restaurateur ou livreur peut etre suspendu');
   }
   if (user.status === USER_STATUS_SUSPENDED) {
@@ -149,21 +121,27 @@ export async function suspendPartner(userId, actorId) {
     data: { status: USER_STATUS_SUSPENDED, isAvailable: false },
   });
   // Un compte suspendu ne peut plus se connecter : a imposer dans auth (module non modifie).
-  await notify(
-    user.id,
-    'ACCOUNT_SUSPENDED',
-    'Votre compte a ete suspendu. Contactez l administration.',
-    { email: user.email, subject: 'LaTchopLaLa - compte suspendu' },
-  );
+  await prisma.refreshToken.updateMany({
+    where: { userId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+  await notify(user.id, {
+    type: 'ACCOUNT_SUSPENDED',
+    content: 'Votre compte a ete suspendu. Contactez l administration.',
+    email: user.email,
+    subject: 'LaTchopLaLa - compte suspendu',
+  });
   return { ...sanitizeUser(updated), actorId };
 }
 
 // --- F-52 : suppressions physiques securisees ------------------------------
 
-export async function deletePartner(userId) {
+export async function deletePartner(userId, { anyRole = false } = {}) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw notFound('Utilisateur introuvable');
-  if (!PARTNER_ROLES.includes(user.role)) {
+  if (user.role === ROLES.ADMIN)
+    throw badRequest('Un compte administrateur ne se supprime pas ici');
+  if (!anyRole && !PARTNER_ROLES.includes(user.role)) {
     throw badRequest('Seul un compte restaurateur ou livreur peut etre supprime ici');
   }
   try {
@@ -209,14 +187,18 @@ export async function deleteReview(reviewId) {
       select: { rating: true },
     });
     const ratingCount = reviews.length;
-    const avgRating = ratingCount
-      ? reviews.reduce((sum, r) => sum + r.rating, 0) / ratingCount
-      : 0;
+    const avgRating = ratingCount ? reviews.reduce((sum, r) => sum + r.rating, 0) / ratingCount : 0;
     await tx.restaurant.update({
       where: { id: review.restaurantId },
       data: { avgRating, ratingCount },
     });
-    return { id: reviewId, deleted: true, restaurantId: review.restaurantId, avgRating, ratingCount };
+    return {
+      id: reviewId,
+      deleted: true,
+      restaurantId: review.restaurantId,
+      avgRating,
+      ratingCount,
+    };
   });
 }
 
@@ -253,17 +235,17 @@ export async function assignDelivery(deliveryId, courierId, actorId) {
   });
 
   // Notifications best-effort APRES commit (hors transaction SQL ; n'annulent rien).
-  await notify(
-    courierId,
-    'DELIVERY_ASSIGNED',
-    `Une course vous a ete attribuee manuellement (livraison ${deliveryId}).`,
-  );
+  await notify(courierId, {
+    type: 'DELIVERY_ASSIGNED',
+    content: `Une course vous a ete attribuee par l'administration (livraison ${deliveryId}).`,
+  });
   if (previousCourierId && previousCourierId !== courierId) {
-    await notify(
-      previousCourierId,
-      'DELIVERY_REASSIGNED',
-      `Une course qui vous etait attribuee a ete reattribuee (livraison ${deliveryId}).`,
-    );
+    await notify(previousCourierId, {
+      type: 'DELIVERY_REASSIGNED',
+      content: `Une course qui vous etait attribuee a ete reattribuee (livraison ${deliveryId}).`,
+    });
+  } else if (!previousCourierId) {
+    await orderEvents.deliveryAccepted(delivery.orderId);
   }
 
   return { ...updated, actorId };
@@ -310,37 +292,44 @@ export async function refundPayment(paymentId, amount, actorId) {
 
   const newRefundedAmount = payment.refundedAmount + refundAmount;
   const fullyRefunded = newRefundedAmount >= payment.amount;
-  const newPaymentStatus = fullyRefunded ? PAYMENT_STATUS.REFUNDED : PAYMENT_STATUS.PARTIALLY_REFUNDED;
+  const newPaymentStatus = fullyRefunded
+    ? PAYMENT_STATUS.REFUNDED
+    : PAYMENT_STATUS.PARTIALLY_REFUNDED;
 
-  return prisma.$transaction(async (tx) => {
-    // Mise a jour conditionnelle atomique sur refundedAmount (anti double remboursement).
-    const updatedPaymentCount = await tx.payment.updateMany({
-      where: {
-        id: paymentId,
-        status: { in: REFUNDABLE_PAYMENT_STATUSES },
-        refundedAmount: payment.refundedAmount,
-      },
-      data: { status: newPaymentStatus, refundedAmount: newRefundedAmount },
+  return prisma
+    .$transaction(async (tx) => {
+      // Mise a jour conditionnelle atomique sur refundedAmount (anti double remboursement).
+      const updatedPaymentCount = await tx.payment.updateMany({
+        where: {
+          id: paymentId,
+          status: { in: REFUNDABLE_PAYMENT_STATUSES },
+          refundedAmount: payment.refundedAmount,
+        },
+        data: { status: newPaymentStatus, refundedAmount: newRefundedAmount },
+      });
+      if (updatedPaymentCount.count !== 1) throw conflict('Paiement modifie simultanement');
+
+      // Mise a jour de la commande liee selon les transitions autorisees (core/constants).
+      // REFUNDED seulement depuis CANCELLED / REFUSED (ALLOWED_TRANSITIONS) ; remboursement
+      // partiel => commande inchangee. AGENTS.md : "Passage Refusée/Annulée→Remboursée : demander".
+      let updatedOrder = order;
+      if (fullyRefunded && canTransition(order.status, ORDER_STATUS.REFUNDED)) {
+        updatedOrder = await tx.order.update({
+          where: { id: order.id },
+          data: { status: ORDER_STATUS.REFUNDED },
+        });
+        await tx.orderStatusHistory.create({
+          data: { orderId: order.id, status: ORDER_STATUS.REFUNDED, actorId },
+        });
+      }
+
+      const updatedPayment = await tx.payment.findUnique({ where: { id: paymentId } });
+      return { payment: updatedPayment, order: updatedOrder, refundedAmount: refundAmount };
+    })
+    .then(async (result) => {
+      await orderEvents.orderRefunded(order.id, refundAmount);
+      return result;
     });
-    if (updatedPaymentCount.count !== 1) throw conflict('Paiement modifie simultanement');
-
-    // Mise a jour de la commande liee selon les transitions autorisees (core/constants).
-    // REFUNDED seulement depuis CANCELLED / REFUSED (ALLOWED_TRANSITIONS) ; remboursement
-    // partiel => commande inchangee. AGENTS.md : "Passage Refusée/Annulée→Remboursée : demander".
-    let updatedOrder = order;
-    if (fullyRefunded && canTransition(order.status, ORDER_STATUS.REFUNDED)) {
-      updatedOrder = await tx.order.update({
-        where: { id: order.id },
-        data: { status: ORDER_STATUS.REFUNDED },
-      });
-      await tx.orderStatusHistory.create({
-        data: { orderId: order.id, status: ORDER_STATUS.REFUNDED, actorId },
-      });
-    }
-
-    const updatedPayment = await tx.payment.findUnique({ where: { id: paymentId } });
-    return { payment: updatedPayment, order: updatedOrder, refundedAmount: refundAmount };
-  });
 }
 
 // --- F-23 / F-53 : codes promotionnels (modele Prisma PromoCode) ------------
@@ -374,7 +363,8 @@ export async function createPromoCode(data) {
 export async function updatePromoCode(promoCodeId, data) {
   const existing = await prisma.promoCode.findUnique({ where: { id: promoCodeId } });
   if (!existing) throw notFound('Code promo introuvable');
-  const startsAt = data.startsAt ?? (existing.startsAt ? existing.startsAt.toISOString() : undefined);
+  const startsAt =
+    data.startsAt ?? (existing.startsAt ? existing.startsAt.toISOString() : undefined);
   const endsAt = data.endsAt ?? (existing.endsAt ? existing.endsAt.toISOString() : undefined);
   assertPromoDates(startsAt, endsAt);
   try {
@@ -405,23 +395,54 @@ export async function deactivatePromoCode(promoCodeId) {
 
 // --- F-55 : tableau de bord administrateur (3 indicateurs) ------------------
 
-export async function getStats() {
-  const [totalOrders, revenueAgg, refundAgg, activeCouriers] = await Promise.all([
-    // Nombre total de commandes (tous statuts).
-    prisma.order.count(),
+export async function getStats(period = {}) {
+  const inPeriod = periodWhere(period);
+  const [
+    totalOrders,
+    revenueAgg,
+    refundAgg,
+    activeCouriers,
+    byStatus,
+    usersByRole,
+    pendingPartners,
+    restaurantsByStatus,
+    topRestaurants,
+  ] = await Promise.all([
+    // Nombre total de commandes (tous statuts) sur la periode.
+    prisma.order.count({ where: inPeriod }),
     // Chiffre d'affaires global : somme des totaux des commandes payees...
     prisma.order.aggregate({
       _sum: { total: true },
-      where: { status: { in: PAID_ORDER_STATUSES } },
+      where: { ...inPeriod, status: { in: PAID_ORDER_STATUSES } },
     }),
     // ... net des remboursements (Payment.refundedAmount) sur ces commandes.
     prisma.payment.aggregate({
       _sum: { refundedAmount: true },
-      where: { order: { status: { in: PAID_ORDER_STATUSES } } },
+      where: { order: { ...inPeriod, status: { in: PAID_ORDER_STATUSES } } },
     }),
     // Nombre de livreurs actifs (role COURIER + status ACTIVE).
     prisma.user.count({ where: { role: ROLES.COURIER, status: USER_STATUS_ACTIVE } }),
+    prisma.order.groupBy({ by: ['status'], where: inPeriod, _count: { _all: true } }),
+    prisma.user.groupBy({ by: ['role'], _count: { _all: true } }),
+    prisma.user.count({ where: { role: { in: PARTNER_ROLES }, status: 'PENDING' } }),
+    prisma.restaurant.groupBy({ by: ['status'], _count: { _all: true } }),
+    prisma.order.groupBy({
+      by: ['restaurantId'],
+      where: { ...inPeriod, status: { in: PAID_ORDER_STATUSES } },
+      _sum: { total: true },
+      _count: { _all: true },
+      orderBy: { _sum: { total: 'desc' } },
+      take: 5,
+    }),
   ]);
+  const names = new Map(
+    (
+      await prisma.restaurant.findMany({
+        where: { id: { in: topRestaurants.map((t) => t.restaurantId) } },
+        select: { id: true, name: true },
+      })
+    ).map((r) => [r.id, r.name]),
+  );
 
   const grossRevenue = revenueAgg._sum.total ?? 0;
   const refundedAmount = refundAgg._sum.refundedAmount ?? 0;
@@ -431,6 +452,19 @@ export async function getStats() {
     grossRevenue,
     refundedAmount,
     activeCouriers,
+    period: { from: period.from ?? null, to: period.to ?? null },
+    ordersByStatus: Object.fromEntries(byStatus.map((g) => [g.status, g._count._all])),
+    usersByRole: Object.fromEntries(usersByRole.map((g) => [g.role, g._count._all])),
+    pendingPartners,
+    restaurantsByStatus: Object.fromEntries(
+      restaurantsByStatus.map((g) => [g.status, g._count._all]),
+    ),
+    topRestaurants: topRestaurants.map((t) => ({
+      restaurantId: t.restaurantId,
+      name: names.get(t.restaurantId) ?? null,
+      orders: t._count._all,
+      revenue: t._sum.total ?? 0,
+    })),
   };
 }
 
@@ -452,4 +486,144 @@ export async function updateComplaintStatus(complaintId, status, actorId) {
     data: { status },
   });
   return { ...updated, actorId };
+}
+
+// --- F-52 : listes et gestion de tous les comptes ---------------------------
+
+const userListSelect = {
+  id: true,
+  name: true,
+  email: true,
+  phone: true,
+  role: true,
+  status: true,
+  isAvailable: true,
+  zone: true,
+  createdAt: true,
+};
+
+export async function listUsers({ page = 1, size = 20, role, status, search } = {}) {
+  const where = {
+    ...(role && { role }),
+    ...(status && { status }),
+    ...(search && {
+      OR: [
+        { name: { contains: search, mode: 'insensitive' } },
+        { email: { contains: search, mode: 'insensitive' } },
+      ],
+    }),
+  };
+  const [total, items] = await prisma.$transaction([
+    prisma.user.count({ where }),
+    prisma.user.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      ...pageArgs({ page, size }),
+      select: userListSelect,
+    }),
+  ]);
+  return paginated(items, total, { page, size });
+}
+
+// --- F-13 / F-52 : validation et suspension des restaurants -----------------
+
+export async function setRestaurantStatus(restaurantId, status) {
+  const restaurant = await prisma.restaurant.findUnique({
+    where: { id: restaurantId },
+    include: { owner: { select: { id: true, email: true, status: true } } },
+  });
+  if (!restaurant) throw notFound('Restaurant introuvable');
+  if (restaurant.status === status) throw conflict(`Ce restaurant est deja ${status}`);
+  if (status === 'ACTIVE' && restaurant.owner.status !== USER_STATUS_ACTIVE) {
+    throw conflict('Validez d abord le compte du restaurateur');
+  }
+  const updated = await prisma.restaurant.update({
+    where: { id: restaurantId },
+    data: { status, ...(status === 'SUSPENDED' && { isOpen: false }) },
+  });
+  await notify(restaurant.owner.id, {
+    type: status === 'ACTIVE' ? 'RESTAURANT_VALIDATED' : 'RESTAURANT_SUSPENDED',
+    content:
+      status === 'ACTIVE'
+        ? `Votre restaurant "${restaurant.name}" a ete valide : ouvrez-le pour recevoir des commandes.`
+        : `Votre restaurant "${restaurant.name}" a ete suspendu par l administration.`,
+    email: restaurant.owner.email,
+  });
+  return updated;
+}
+
+// --- F-53 / F-51 : listes codes promo et avis -------------------------------
+
+export async function listPromoCodes({ page = 1, size = 20, active } = {}) {
+  const where = active === undefined ? {} : { active };
+  const [total, items] = await prisma.$transaction([
+    prisma.promoCode.count({ where }),
+    prisma.promoCode.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      ...pageArgs({ page, size }),
+    }),
+  ]);
+  return paginated(items, total, { page, size });
+}
+
+export async function listReviews({ page = 1, size = 20, restaurantId } = {}) {
+  const where = restaurantId ? { restaurantId } : {};
+  const [total, items] = await prisma.$transaction([
+    prisma.review.count({ where }),
+    prisma.review.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      ...pageArgs({ page, size }),
+      include: {
+        client: { select: { id: true, name: true } },
+        restaurant: { select: { id: true, name: true } },
+        order: { select: { number: true } },
+      },
+    }),
+  ]);
+  return paginated(items, total, { page, size });
+}
+
+// --- F-55 : export Excel des commandes (tous les champs filtres) -------------
+
+export async function ordersForExport({ status, restaurantId, from, to } = {}) {
+  const orders = await prisma.order.findMany({
+    where: {
+      ...periodWhere({ from, to }),
+      ...(status && { status: { in: status } }),
+      ...(restaurantId && { restaurantId }),
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 50_000,
+    include: {
+      restaurant: { select: { name: true } },
+      client: { select: { name: true, email: true, phone: true } },
+      promoCode: { select: { code: true } },
+      items: { select: { name: true, quantity: true, unitPrice: true } },
+      delivery: { select: { status: true, courier: { select: { name: true } } } },
+    },
+  });
+  return orders.map((o) => ({
+    date: o.createdAt,
+    number: o.number,
+    status: o.status,
+    mode: o.mode,
+    paymentMethod: o.paymentMethod,
+    restaurant: o.restaurant.name,
+    client: o.client.name,
+    clientEmail: o.client.email,
+    clientPhone: o.client.phone,
+    address: o.deliveryAddress ?? '',
+    items: o.items.map((i) => `${i.quantity} x ${i.name} (${i.unitPrice})`).join(' ; '),
+    subtotal: o.subtotal,
+    deliveryFee: o.deliveryFee,
+    discount: o.discount,
+    promoCode: o.promoCode?.code ?? '',
+    total: o.total,
+    courier: o.delivery?.courier?.name ?? '',
+    deliveryStatus: o.delivery?.status ?? '',
+    refusalReason: o.refusalReason ?? '',
+    note: o.note ?? '',
+  }));
 }

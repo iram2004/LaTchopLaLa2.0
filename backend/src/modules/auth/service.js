@@ -4,9 +4,11 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import nodemailer from 'nodemailer';
 import { env } from '../../config/env.js';
-import { AppError, badRequest, conflict, unauthorized } from '../../core/errors.js';
+import { AppError, badRequest, conflict, notFound, unauthorized } from '../../core/errors.js';
 import { logger } from '../../core/logger.js';
 import { prisma } from '../../core/prisma.js';
+import { createMailTransport } from '../notifications/mailer.js';
+import { notifyAdmins } from '../notifications/service.js';
 
 const AUTH_FAILURE_MESSAGE = 'Identifiants invalides';
 const MAX_FAILED_LOGINS = 5;
@@ -22,7 +24,10 @@ const publicUser = (user) => ({
   email: user.email,
   phone: user.phone,
   role: user.role,
+  status: user.status,
 });
+
+const PARTNER_ROLE_LABELS = { RESTAURATEUR: 'restaurateur', COURIER: 'livreur' };
 
 export function createAuthService({
   database = prisma,
@@ -32,14 +37,7 @@ export function createAuthService({
   config = env,
   now = () => new Date(),
 } = {}) {
-  const mailTransport = mailer.createTransport({
-    host: config.SMTP_HOST,
-    port: config.SMTP_PORT,
-    secure: config.SMTP_PORT === 465,
-    ...(config.SMTP_USER && config.SMTP_PASS
-      ? { auth: { user: config.SMTP_USER, pass: config.SMTP_PASS } }
-      : {}),
-  });
+  const mailTransport = createMailTransport(config, mailer);
 
   const createRefreshToken = async (transaction, userId) => {
     const createdAt = now();
@@ -66,12 +64,15 @@ export function createAuthService({
   });
 
   const sendRegistrationConfirmation = async (user) => {
+    const pending = user.status === 'PENDING';
     try {
       await mailTransport.sendMail({
         from: config.MAIL_FROM,
         to: user.email,
         subject: 'Bienvenue sur LaTchopLaLa',
-        text: `Bonjour ${user.name}, votre compte LaTchopLaLa a bien ete cree.`,
+        text: pending
+          ? `Bonjour ${user.name}, votre demande de compte ${PARTNER_ROLE_LABELS[user.role]} LaTchopLaLa a bien ete enregistree. Elle sera examinee par un administrateur ; vous recevrez un e-mail des sa validation.`
+          : `Bonjour ${user.name}, votre compte LaTchopLaLa a bien ete cree.`,
       });
     } catch {
       throw new AppError(
@@ -100,35 +101,77 @@ export function createAuthService({
       }
     });
 
-  return {
-    async register(input) {
-      const passwordHash = await password.hash(input.password, 12);
-      let user;
-      try {
-        user = await database.user.create({
-          data: {
-            name: input.name.trim(),
-            email: input.email.trim().toLowerCase(),
-            phone: input.phone.trim(),
-            passwordHash,
-            role: 'CLIENT',
-            status: 'ACTIVE',
-          },
-        });
-      } catch (error) {
-        if (error.code === 'P2002' && String(error.meta?.target).includes('email')) {
-          throw conflict('Cette adresse e-mail est deja utilisee');
-        }
-        throw error;
+  const createAccount = async (input, { role, status, zone }) => {
+    const passwordHash = await password.hash(input.password, 12);
+    let user;
+    try {
+      user = await database.user.create({
+        data: {
+          name: input.name.trim(),
+          email: input.email.trim().toLowerCase(),
+          phone: input.phone.trim(),
+          passwordHash,
+          role,
+          status,
+          ...(zone && { zone }),
+        },
+      });
+    } catch (error) {
+      if (error.code === 'P2002' && String(error.meta?.target).includes('email')) {
+        throw conflict('Cette adresse e-mail est deja utilisee');
       }
+      throw error;
+    }
 
-      try {
-        await sendRegistrationConfirmation(user);
-      } catch (error) {
-        await database.user.delete({ where: { id: user.id } });
-        throw error;
-      }
-      return { user: publicUser(user) };
+    try {
+      await sendRegistrationConfirmation(user);
+    } catch (error) {
+      await database.user.delete({ where: { id: user.id } });
+      throw error;
+    }
+    return { user: publicUser(user) };
+  };
+
+  return {
+    // F-01 : inscription client, compte actif immediatement.
+    async register(input) {
+      return createAccount(input, { role: 'CLIENT', status: 'ACTIVE' });
+    },
+
+    // F-04 : inscription restaurateur ou livreur, compte inactif jusqu'a validation par l'admin.
+    async registerPartner(input) {
+      const result = await createAccount(input, {
+        role: input.role,
+        status: 'PENDING',
+        zone: input.role === 'COURIER' ? input.zone : undefined,
+      });
+      await notifyAdmins({
+        type: 'PARTNER_PENDING',
+        content: `Nouveau compte ${PARTNER_ROLE_LABELS[input.role]} a valider : ${result.user.name} (${result.user.email}).`,
+      });
+      return {
+        ...result,
+        message: 'Compte cree : il sera actif apres validation par un administrateur',
+      };
+    },
+
+    async me(userId) {
+      const user = await database.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          role: true,
+          status: true,
+          isAvailable: true,
+          zone: true,
+          createdAt: true,
+        },
+      });
+      if (!user) throw notFound('Utilisateur introuvable');
+      return user;
     },
 
     async login({ email, password: plainPassword }) {
@@ -301,5 +344,13 @@ export function createAuthService({
 }
 
 const authService = createAuthService();
-export const { register, login, refresh, logout, requestPasswordReset, resetPassword } =
-  authService;
+export const {
+  register,
+  registerPartner,
+  me,
+  login,
+  refresh,
+  logout,
+  requestPasswordReset,
+  resetPassword,
+} = authService;

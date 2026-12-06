@@ -4,12 +4,21 @@ import { logger } from '../core/logger.js';
 import { ORDER_STATUS, canTransition } from '../core/constants/orderStatus.js';
 import { PAYMENT_STATUS } from '../core/constants/paymentStatus.js';
 import { getPaymentProvider } from '../modules/payments/providers/index.js';
+import * as orderEvents from '../modules/notifications/orderEvents.js';
 
 const RECONCILE_AFTER_MS = 10 * 60 * 1000;
 const SCHEDULE = '*/10 * * * *';
 
 const SUCCESS_TOKENS = new Set(['SUCCEEDED', 'SUCCESS', 'REUSSI', 'RÉUSSI', 'RÉUSSIT']);
-const FAILURE_TOKENS = new Set(['FAILED', 'FAILURE', 'ECHOUE', 'ÉCHOUÉ', 'ECHOUÉ', 'ECHEC', 'ÉCHEC']);
+const FAILURE_TOKENS = new Set([
+  'FAILED',
+  'FAILURE',
+  'ECHOUE',
+  'ÉCHOUÉ',
+  'ECHOUÉ',
+  'ECHEC',
+  'ÉCHEC',
+]);
 
 function normalizeProviderStatus(raw) {
   const status =
@@ -43,7 +52,11 @@ export async function reconcilePendingPayments(now = new Date(), provider = getP
       if (outcome === 'PENDING') continue;
 
       const applied = await applyPaymentOutcome(payment, outcome);
-      if (applied) reconciled += 1;
+      if (applied) {
+        reconciled += 1;
+        if (outcome === PAYMENT_STATUS.SUCCEEDED) await orderEvents.orderPaid(payment.orderId);
+        else await orderEvents.orderPaymentFailed(payment.orderId);
+      }
     } catch (error) {
       logger.error(
         { err: error, paymentId: payment.id, externalRef: payment.externalRef },

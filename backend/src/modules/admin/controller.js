@@ -1,6 +1,10 @@
 // Controleurs HTTP du module "admin" : lisent la requete, appellent le service, renvoient la reponse.
 // Pas de logique metier ici. Toutes les erreurs sont passees au middleware via next(error).
 // (A noter : le pasted nommait ce fichier admin.controleur.js ; la convention du repo est controller.js.)
+import { sendWorkbook } from '../../core/excel.js';
+import complaintsService from '../complaints/service.js';
+import * as deliveriesService from '../deliveries/service.js';
+import restaurantsService from '../restaurants/service.js';
 import * as service from './service.js';
 
 // --- F-04 : validation d'un compte professionnel ---------------------------
@@ -109,7 +113,7 @@ export async function deactivatePromoCode(req, res, next) {
 
 export async function getStats(req, res, next) {
   try {
-    const result = await service.getStats();
+    const result = await service.getStats(req.query);
     return res.status(200).json(result);
   } catch (error) {
     return next(error);
@@ -120,8 +124,87 @@ export async function getStats(req, res, next) {
 
 export async function updateComplaintStatus(req, res, next) {
   try {
-    const result = await service.updateComplaintStatus(req.params.id, req.body.status, req.user?.id);
+    const result = await service.updateComplaintStatus(
+      req.params.id,
+      req.body.status,
+      req.user?.id,
+    );
     return res.status(200).json(result);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+// --- Listes, restaurants, exports --------------------------------------------
+
+const handle =
+  (operation, status = 200) =>
+  async (req, res, next) => {
+    try {
+      return res.status(status).json(await operation(req));
+    } catch (error) {
+      return next(error);
+    }
+  };
+
+export const listUsers = handle((req) => service.listUsers(req.query));
+export const validateUser = handle((req) =>
+  service.validatePartner(req.params.id, req.user.id, { anyRole: true }),
+);
+export const suspendUser = handle((req) =>
+  service.suspendPartner(req.params.id, req.user.id, { anyRole: true }),
+);
+export const deleteUser = handle((req) => service.deletePartner(req.params.id, { anyRole: true }));
+
+export const listRestaurants = handle((req) => restaurantsService.listAllRestaurants(req.query));
+export const validateRestaurant = handle((req) =>
+  service.setRestaurantStatus(req.params.id, 'ACTIVE'),
+);
+export const suspendRestaurant = handle((req) =>
+  service.setRestaurantStatus(req.params.id, 'SUSPENDED'),
+);
+
+export const listPromoCodes = handle((req) => service.listPromoCodes(req.query));
+export const listReviews = handle((req) => service.listReviews(req.query));
+export const listComplaints = handle((req) =>
+  complaintsService.listComplaints(req.user, req.query),
+);
+export const listDeliveries = handle((req) => deliveriesService.listAllDeliveries(req.query));
+export const resetDeliveryCode = handle((req) =>
+  deliveriesService.resetConfirmationCode(req.params.id),
+);
+
+export async function exportOrders(req, res, next) {
+  try {
+    const rows = await service.ordersForExport(req.query);
+    return await sendWorkbook(res, 'commandes-latchoplala', [
+      {
+        name: 'Commandes',
+        columns: [
+          { header: 'Date', key: 'date', width: 22 },
+          { header: 'Numero', key: 'number', width: 24 },
+          { header: 'Statut', key: 'status' },
+          { header: 'Mode', key: 'mode' },
+          { header: 'Paiement', key: 'paymentMethod' },
+          { header: 'Restaurant', key: 'restaurant', width: 26 },
+          { header: 'Client', key: 'client', width: 24 },
+          { header: 'E-mail client', key: 'clientEmail', width: 28 },
+          { header: 'Telephone', key: 'clientPhone' },
+          { header: 'Adresse', key: 'address', width: 40 },
+          { header: 'Articles', key: 'items', width: 50 },
+          { header: 'Sous-total (XAF)', key: 'subtotal' },
+          { header: 'Frais de livraison (XAF)', key: 'deliveryFee' },
+          { header: 'Remise (XAF)', key: 'discount' },
+          { header: 'Code promo', key: 'promoCode' },
+          { header: 'Total (XAF)', key: 'total' },
+          { header: 'Livreur', key: 'courier', width: 22 },
+          { header: 'Statut livraison', key: 'deliveryStatus' },
+          { header: 'Motif de refus', key: 'refusalReason', width: 30 },
+          { header: 'Note', key: 'note', width: 30 },
+        ],
+        rows,
+      },
+    ]);
   } catch (error) {
     return next(error);
   }

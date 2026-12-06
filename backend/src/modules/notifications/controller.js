@@ -41,3 +41,19 @@ export async function markAsRead(req, res, next) {
     return next(error);
   }
 }
+
+export async function list(req, res, next) {
+  try {
+    return res.status(200).json(await service.listNotifications(req.user.id, req.query));
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function markAllAsRead(req, res, next) {
+  try {
+    return res.status(200).json(await service.markAllAsRead(req.user.id));
+  } catch (error) {
+    return next(error);
+  }
+}

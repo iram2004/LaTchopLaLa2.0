@@ -20,6 +20,8 @@ const schema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   MAIL_FROM: z.string().default('LaTchopLaLa <no-reply@latchoplala.local>'),
+  // smtp = envoi reel ; log = e-mails journalises sans serveur SMTP (developpement)
+  MAIL_TRANSPORT: z.enum(['smtp', 'log']).default('smtp'),
   UPLOAD_DIR: z.string().default('../uploads'),
 });
 

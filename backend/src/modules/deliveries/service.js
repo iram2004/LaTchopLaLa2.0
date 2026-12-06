@@ -1,5 +1,6 @@
 // Logique metier du module "deliveries" (acces base via prisma depuis ../../core/prisma.js).
-// F-43 : attribution automatique d'un livreur disponible.
+// F-43 : creation de la course a l'acceptation, alerte des livreurs disponibles de la zone,
+//        attribution au premier livreur qui accepte (POST /deliveries/:id/accept, atomique).
 // F-45 : mise a jour du statut par le livreur + validation par code a 4 chiffres.
 // F-46 : suivi client d'une livraison.
 // Aucun statut invente : on utilise l'enum Prisma reel DeliveryStatus + OrderStatus
@@ -9,6 +10,8 @@ import { prisma } from '../../core/prisma.js';
 import { ORDER_STATUS, canTransition } from '../../core/constants/orderStatus.js';
 import { ROLES } from '../../core/constants/roles.js';
 import { badRequest, conflict, forbidden, notFound } from '../../core/errors.js';
+import { pageArgs, paginated } from '../../core/pagination.js';
+import * as orderEvents from '../notifications/orderEvents.js';
 import { DELIVERY_STATUS } from './schemas.js';
 
 // UserStatus reels (Prisma) : ACTIVE | PENDING | SUSPENDED. "statut ACTIF" => ACTIVE.
@@ -28,6 +31,190 @@ const DELIVERY_TRANSITIONS = Object.freeze({
 
 // Courses attribuables (F-43) : pas de reattribution une fois recuperee / en cours / livree.
 const DELIVERY_ASSIGNABLE = [D.AVAILABLE, D.ACCEPTED];
+
+// F-45 : nombre maximal d'essais du code a 4 chiffres (regle decidee : 5).
+export const MAX_CODE_ATTEMPTS = 5;
+
+// Statuts de commande pendant lesquels une course peut etre proposee aux livreurs.
+const OFFERABLE_ORDER_STATUSES = [
+  ORDER_STATUS.ACCEPTED,
+  ORDER_STATUS.PREPARING,
+  ORDER_STATUS.READY,
+];
+
+export const generateConfirmationCode = () => String(crypto.randomInt(0, 10_000)).padStart(4, '0');
+
+// Cree la course (code a 4 chiffres) quand la commande en livraison passe "Acceptee".
+// A appeler DANS la transaction qui accepte la commande. Idempotent (une course par commande).
+export async function createDeliveryForOrder(tx, orderId) {
+  const existing = await tx.delivery.findUnique({ where: { orderId } });
+  if (existing) return existing;
+  return tx.delivery.create({
+    data: { orderId, status: D.AVAILABLE, confirmationCode: generateConfirmationCode() },
+  });
+}
+
+const zoneFilter = (zone) =>
+  zone
+    ? { OR: [{ deliveryZone: null }, { deliveryZone: { equals: zone, mode: 'insensitive' } }] }
+    : {};
+
+const deliveryListInclude = {
+  order: {
+    select: {
+      id: true,
+      number: true,
+      status: true,
+      mode: true,
+      total: true,
+      paymentMethod: true,
+      deliveryAddress: true,
+      note: true,
+      client: { select: { name: true, phone: true } },
+      restaurant: { select: { id: true, name: true, deliveryZone: true, photo: true } },
+      address: { select: { latitude: true, longitude: true } },
+    },
+  },
+};
+
+// Le code n'est jamais expose au livreur (il doit l'obtenir du client).
+const hideCode = ({ confirmationCode: _code, ...delivery }) => delivery;
+
+async function loadCourier(courierId) {
+  const courier = await prisma.user.findUnique({
+    where: { id: courierId },
+    select: { id: true, role: true, status: true, isAvailable: true, zone: true },
+  });
+  if (!courier || courier.role !== ROLES.COURIER) throw forbidden('Reserve aux livreurs');
+  return courier;
+}
+
+// --- Disponibilite du livreur ----------------------------------------------
+
+export async function setAvailability(courierId, isAvailable) {
+  await loadCourier(courierId);
+  const courier = await prisma.user.update({
+    where: { id: courierId },
+    data: { isAvailable },
+    select: { id: true, isAvailable: true, zone: true },
+  });
+  return courier;
+}
+
+// --- F-43 : courses disponibles et acceptation (premier qui accepte) -------
+
+export async function listAvailableDeliveries(courierId, { page = 1, size = 20 } = {}) {
+  const courier = await loadCourier(courierId);
+  const where = {
+    status: D.AVAILABLE,
+    courierId: null,
+    order: { status: { in: OFFERABLE_ORDER_STATUSES }, restaurant: zoneFilter(courier.zone) },
+  };
+  const [total, items] = await prisma.$transaction([
+    prisma.delivery.count({ where }),
+    prisma.delivery.findMany({
+      where,
+      orderBy: { createdAt: 'asc' },
+      ...pageArgs({ page, size }),
+      include: deliveryListInclude,
+    }),
+  ]);
+  return {
+    ...paginated(items.map(hideCode), total, { page, size }),
+    isAvailable: courier.isAvailable,
+  };
+}
+
+export async function acceptDelivery(deliveryId, courierId) {
+  const courier = await loadCourier(courierId);
+  if (!courier.isAvailable) throw conflict('Passez en mode disponible pour accepter une course');
+
+  const delivery = await prisma.$transaction(async (tx) => {
+    const current = await tx.delivery.findUnique({
+      where: { id: deliveryId },
+      include: { order: { select: { status: true } } },
+    });
+    if (!current) throw notFound('Livraison introuvable');
+    if (!OFFERABLE_ORDER_STATUSES.includes(current.order.status)) {
+      throw conflict("Cette course n'est plus disponible");
+    }
+    // Mise a jour conditionnelle : un seul livreur peut gagner la course.
+    const result = await tx.delivery.updateMany({
+      where: { id: deliveryId, status: D.AVAILABLE, courierId: null },
+      data: { courierId, status: D.ACCEPTED, acceptedAt: new Date() },
+    });
+    if (result.count !== 1) throw conflict('Course deja acceptee par un autre livreur');
+    return tx.delivery.findUnique({ where: { id: deliveryId }, include: deliveryListInclude });
+  });
+  await orderEvents.deliveryAccepted(delivery.orderId);
+  return hideCode(delivery);
+}
+
+export async function listMyDeliveries(courierId, { page = 1, size = 20, active } = {}) {
+  const where = {
+    courierId,
+    ...(active !== undefined && {
+      status: active ? { not: D.DELIVERED } : D.DELIVERED,
+    }),
+  };
+  const [total, items] = await prisma.$transaction([
+    prisma.delivery.count({ where }),
+    prisma.delivery.findMany({
+      where,
+      orderBy: { updatedAt: 'desc' },
+      ...pageArgs({ page, size }),
+      include: deliveryListInclude,
+    }),
+  ]);
+  return paginated(items.map(hideCode), total, { page, size });
+}
+
+// F-46 : position du livreur pendant la course.
+export async function updateLocation(deliveryId, courierId, { lat, lng }) {
+  const delivery = await prisma.delivery.findUnique({ where: { id: deliveryId } });
+  if (!delivery) throw notFound('Livraison introuvable');
+  assertAssignedCourier(delivery, courierId);
+  if (delivery.status === D.DELIVERED) throw conflict('Livraison terminee');
+  const updated = await prisma.delivery.update({
+    where: { id: deliveryId },
+    data: { courierLat: lat, courierLng: lng, locationAt: new Date() },
+  });
+  return hideCode(updated);
+}
+
+// Liste admin (F-44 : courses sans livreur a attribuer manuellement).
+export async function listAllDeliveries({ page = 1, size = 20, status, unassigned } = {}) {
+  const where = {
+    ...(status && { status }),
+    ...(unassigned && { courierId: null }),
+  };
+  const [total, items] = await prisma.$transaction([
+    prisma.delivery.count({ where }),
+    prisma.delivery.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      ...pageArgs({ page, size }),
+      include: {
+        ...deliveryListInclude,
+        courier: { select: { id: true, name: true, phone: true } },
+      },
+    }),
+  ]);
+  return paginated(items.map(hideCode), total, { page, size });
+}
+
+// Admin : nouveau code apres epuisement des essais (le client le recoit par e-mail).
+export async function resetConfirmationCode(deliveryId) {
+  const delivery = await prisma.delivery.findUnique({ where: { id: deliveryId } });
+  if (!delivery) throw notFound('Livraison introuvable');
+  if (delivery.status === D.DELIVERED) throw conflict('Livraison terminee');
+  await prisma.delivery.update({
+    where: { id: deliveryId },
+    data: { confirmationCode: generateConfirmationCode(), codeAttempts: 0 },
+  });
+  await orderEvents.orderOutForDelivery(delivery.orderId);
+  return { id: deliveryId, codeAttempts: 0, reset: true };
+}
 
 export function canTransitionDelivery(from, to) {
   return (DELIVERY_TRANSITIONS[from] ?? []).includes(to);
@@ -58,8 +245,8 @@ function confirmationCodeMatches(expected, provided) {
 
 // --- F-43 : attribution automatique ------------------------------------------
 
-// Cherche un livreur disponible (role COURIER, statut ACTIVE) et lui assigne la course.
-// (le schema a aussi un champ isAvailable ; cf. note : filtrage minimal demande = role + statut.)
+// Secours (non expose) : attribue la course au premier livreur actif ET disponible.
+// Le parcours normal est l'acceptation par le livreur (acceptDelivery) ou l'admin (F-44).
 // Atomique : updateMany conditionnel evite qu'une course soit attribuee deux fois.
 export async function assignCourier(deliveryId, { actorId = null } = {}) {
   return prisma.$transaction(async (tx) => {
@@ -71,7 +258,7 @@ export async function assignCourier(deliveryId, { actorId = null } = {}) {
     }
 
     const courier = await tx.user.findFirst({
-      where: { role: ROLES.COURIER, status: USER_STATUS_ACTIVE },
+      where: { role: ROLES.COURIER, status: USER_STATUS_ACTIVE, isAvailable: true },
       orderBy: { createdAt: 'asc' },
     });
     if (!courier) throw conflict('Aucun livreur disponible');
@@ -95,7 +282,13 @@ export async function updateDeliveryStatus(deliveryId, actorId, targetStatus) {
   if (targetStatus === D.DELIVERED) {
     throw conflict('Le statut LIVREE exige la validation par code : POST /deliveries/:id/valider');
   }
+  const updated = await applyDeliveryStatus(deliveryId, actorId, targetStatus);
+  // F-47 : e-mail "depart en livraison" avec le code a communiquer au livreur.
+  if (targetStatus === D.PICKED_UP) await orderEvents.orderOutForDelivery(updated.orderId);
+  return hideCode(updated);
+}
 
+async function applyDeliveryStatus(deliveryId, actorId, targetStatus) {
   return prisma.$transaction(async (tx) => {
     const delivery = await tx.delivery.findUnique({ where: { id: deliveryId } });
     if (!delivery) throw notFound('Livraison introuvable');
@@ -142,8 +335,13 @@ async function moveOrderToDelivering(tx, orderId, actorId) {
 
 // --- F-45 : validation de la livraison par code a 4 chiffres -----------------
 
-export async function validateDelivery(deliveryId, actorId, confirmationCode) {
-  return prisma.$transaction(async (tx) => {
+export async function validateDelivery(
+  deliveryId,
+  actorId,
+  confirmationCode,
+  { cashCollected } = {},
+) {
+  const result = await prisma.$transaction(async (tx) => {
     const delivery = await tx.delivery.findUnique({
       where: { id: deliveryId },
       include: { order: true },
@@ -154,9 +352,24 @@ export async function validateDelivery(deliveryId, actorId, confirmationCode) {
     // Transition stricte : DELIVERING -> DELIVERED uniquement.
     assertDeliveryTransition(delivery.status, D.DELIVERED);
 
-    // Verification du code a 4 chiffres (message strict).
+    if ((delivery.codeAttempts ?? 0) >= MAX_CODE_ATTEMPTS) {
+      throw conflict(
+        "Nombre maximal d'essais atteint : contactez l'administration pour un nouveau code",
+      );
+    }
+
+    // Verification du code a 4 chiffres (message strict). L'essai rate est compte (5 maximum) :
+    // la transaction est validee sans livrer, puis l'erreur est levee hors transaction.
     if (!confirmationCodeMatches(delivery.confirmationCode, confirmationCode)) {
-      throw badRequest('Code de confirmation invalide');
+      const attempts = (delivery.codeAttempts ?? 0) + 1;
+      await tx.delivery.update({ where: { id: delivery.id }, data: { codeAttempts: attempts } });
+      return { invalidCode: true, remainingAttempts: Math.max(0, MAX_CODE_ATTEMPTS - attempts) };
+    }
+
+    // F-35 : paiement a la livraison, le livreur confirme l'encaissement.
+    const cash = delivery.order?.paymentMethod === 'CASH';
+    if (cash && !cashCollected) {
+      throw badRequest("Confirmez l'encaissement en especes (cashCollected: true)");
     }
 
     // Transaction atomique : livraison LIVREE + commande LIVREE + historique + concurrence.
@@ -183,10 +396,25 @@ export async function validateDelivery(deliveryId, actorId, confirmationCode) {
       data: { orderId: order.id, status: ORDER_STATUS.DELIVERED, actorId },
     });
 
+    if (cash) {
+      await tx.payment.updateMany({
+        where: { orderId: order.id, provider: 'cash', status: 'PENDING' },
+        data: { status: 'SUCCEEDED' },
+      });
+    }
+
     const updatedDelivery = await tx.delivery.findUnique({ where: { id: delivery.id } });
     const updatedOrder = await tx.order.findUnique({ where: { id: order.id } });
-    return { delivery: updatedDelivery, order: updatedOrder };
+    return { delivery: hideCode(updatedDelivery), order: updatedOrder };
   });
+
+  if (result.invalidCode) {
+    throw badRequest('Code de confirmation invalide', {
+      remainingAttempts: result.remainingAttempts,
+    });
+  }
+  await orderEvents.orderDelivered(result.order.id);
+  return result;
 }
 
 // --- F-46 : suivi ------------------------------------------------------------
@@ -196,6 +424,7 @@ export async function getDeliveryTracking(deliveryId, user) {
   const delivery = await prisma.delivery.findUnique({
     where: { id: deliveryId },
     include: {
+      courier: { select: { id: true, name: true, phone: true } },
       order: {
         include: { statusHistory: { orderBy: { createdAt: 'asc' } } },
       },
@@ -218,6 +447,15 @@ export async function getDeliveryTracking(deliveryId, user) {
     statut: delivery.status, // alias FR de sortie
     orderStatus: order.status,
     courierId: delivery.courierId,
+    courier: delivery.courier ?? null,
+    // F-46 : derniere position connue du livreur
+    courierLocation:
+      delivery.courierLat !== null && delivery.courierLat !== undefined
+        ? { lat: delivery.courierLat, lng: delivery.courierLng, at: delivery.locationAt }
+        : null,
+    // F-45 : le code n'est visible que par le client proprietaire (a donner au livreur)
+    confirmationCode: order.clientId === user.id ? delivery.confirmationCode : undefined,
+    codeAttempts: delivery.codeAttempts,
     acceptedAt: delivery.acceptedAt,
     pickedUpAt: delivery.pickedUpAt,
     deliveredAt: delivery.deliveredAt,

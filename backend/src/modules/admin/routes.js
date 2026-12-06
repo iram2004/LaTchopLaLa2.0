@@ -24,7 +24,15 @@ import {
   promoCodeUpdateSchema,
   promoCodeIdSchema,
   complaintStatusSchema,
+  orderExportQuerySchema,
+  periodQuerySchema,
+  promoListQuerySchema,
+  reviewListQuerySchema,
+  userListQuerySchema,
 } from './schemas.js';
+import { adminRestaurantListQuerySchema } from '../restaurants/schemas.js';
+import { adminDeliveryListQuerySchema } from '../deliveries/schemas.js';
+import { complaintListQuerySchema } from '../complaints/schemas.js';
 
 const router = Router();
 
@@ -94,7 +102,12 @@ router.post(
 
 // --- F-23 / F-53 : codes promotionnels (PromoCode) --------------------------
 
-router.post('/admin/promo-codes', ...adminGuard, validate({ body: promoCodeSchema }), controller.createPromoCode);
+router.post(
+  '/admin/promo-codes',
+  ...adminGuard,
+  validate({ body: promoCodeSchema }),
+  controller.createPromoCode,
+);
 router.patch(
   '/admin/promo-codes/:id',
   ...adminGuard,
@@ -110,7 +123,18 @@ router.patch(
 
 // --- F-55 : tableau de bord administrateur ---------------------------------
 
-router.get('/admin/stats', ...adminGuard, controller.getStats);
+router.get(
+  '/admin/stats',
+  ...adminGuard,
+  validate({ query: periodQuerySchema }),
+  controller.getStats,
+);
+router.get(
+  '/admin/orders/export',
+  ...adminGuard,
+  validate({ query: orderExportQuerySchema }),
+  controller.exportOrders,
+);
 
 // --- F-56 : traitement des reclamations ------------------------------------
 
@@ -119,6 +143,87 @@ router.patch(
   ...adminGuard,
   validate({ params: uuidParamsSchema, body: complaintStatusSchema }),
   controller.updateComplaintStatus,
+);
+
+// --- F-52 : tous les comptes (clients compris) ------------------------------
+
+router.get(
+  '/admin/users',
+  ...adminGuard,
+  validate({ query: userListQuerySchema }),
+  controller.listUsers,
+);
+router.patch(
+  '/admin/users/:id/validate',
+  ...adminGuard,
+  validate({ params: uuidParamsSchema }),
+  controller.validateUser,
+);
+router.patch(
+  '/admin/users/:id/suspend',
+  ...adminGuard,
+  validate({ params: uuidParamsSchema }),
+  controller.suspendUser,
+);
+router.delete(
+  '/admin/users/:id',
+  ...adminGuard,
+  validate({ params: uuidParamsSchema }),
+  controller.deleteUser,
+);
+
+// --- F-13 / F-52 : restaurants (un restaurant n'est visible qu'une fois valide) -----
+
+router.get(
+  '/admin/restaurants',
+  ...adminGuard,
+  validate({ query: adminRestaurantListQuerySchema }),
+  controller.listRestaurants,
+);
+router.patch(
+  '/admin/restaurants/:id/validate',
+  ...adminGuard,
+  validate({ params: uuidParamsSchema }),
+  controller.validateRestaurant,
+);
+router.patch(
+  '/admin/restaurants/:id/suspend',
+  ...adminGuard,
+  validate({ params: uuidParamsSchema }),
+  controller.suspendRestaurant,
+);
+
+// --- Listes de supervision ---------------------------------------------------
+
+router.get(
+  '/admin/promo-codes',
+  ...adminGuard,
+  validate({ query: promoListQuerySchema }),
+  controller.listPromoCodes,
+);
+router.get(
+  '/admin/reviews',
+  ...adminGuard,
+  validate({ query: reviewListQuerySchema }),
+  controller.listReviews,
+);
+router.get(
+  '/admin/complaints',
+  ...adminGuard,
+  validate({ query: complaintListQuerySchema }),
+  controller.listComplaints,
+);
+router.get(
+  '/admin/deliveries',
+  ...adminGuard,
+  validate({ query: adminDeliveryListQuerySchema }),
+  controller.listDeliveries,
+);
+router.post(
+  '/admin/deliveries/:id/reset-code',
+  ...adminGuard,
+  validate({ params: uuidParamsSchema }),
+  controller.resetDeliveryCode,
 );
 
 export default router;

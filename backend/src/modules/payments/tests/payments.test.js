@@ -33,6 +33,12 @@ jest.unstable_mockModule('../../../config/env.js', () => ({
     FRONTEND_URL: 'http://localhost:5173',
   },
 }));
+const eventsMock = {
+  orderPaid: jest.fn(),
+  orderPaymentFailed: jest.fn(),
+  orderRefunded: jest.fn(),
+};
+jest.unstable_mockModule('../../notifications/orderEvents.js', () => eventsMock);
 jest.unstable_mockModule('../providers/index.js', () => ({
   getPaymentProvider: () => providerMock,
 }));

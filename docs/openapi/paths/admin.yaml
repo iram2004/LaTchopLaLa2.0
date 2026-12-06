@@ -1,0 +1,337 @@
+# Fragment OpenAPI "admin". Format : cle "paths:" standard. Le contrat est consomme par le frontend.
+paths:
+  /admin/users:
+    get:
+      summary: "Lister les comptes (role, statut, recherche) (F-52)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: size, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: role, schema: { type: string } }
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: search, schema: { type: string } }
+      responses:
+        '200': { description: Succes }
+  /admin/users/{id}/validate:
+    patch:
+      summary: "Valider ou reactiver un compte (notifie par e-mail)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /admin/users/{id}/suspend:
+    patch:
+      summary: "Suspendre un compte (connexion et jetons refuses)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /admin/users/{id}:
+    delete:
+      summary: "Supprimer un compte sans donnees liees"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /admin/partners/{id}/validate:
+    patch:
+      summary: "Valider un compte restaurateur/livreur (F-04)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /admin/partners/{id}/suspend:
+    patch:
+      summary: "Suspendre un compte professionnel"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /admin/partners/{id}:
+    delete:
+      summary: "Supprimer un compte professionnel"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /admin/restaurants:
+    get:
+      summary: "Lister les restaurants (statut, recherche)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: size, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: search, schema: { type: string } }
+      responses:
+        '200': { description: Succes }
+  /admin/restaurants/{id}/validate:
+    patch:
+      summary: "Valider un restaurant (visible des clients) (F-13)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /admin/restaurants/{id}/suspend:
+    patch:
+      summary: "Suspendre un restaurant"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /admin/restaurants/{id}:
+    delete:
+      summary: "Supprimer un restaurant sans commande"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /admin/reviews/{id}:
+    delete:
+      summary: "Supprimer un avis (moyenne recalculee)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+  /admin/reviews:
+    get:
+      summary: "Lister les avis"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: size, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: restaurantId, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+  /admin/promo-codes:
+    get:
+      summary: "Lister les codes promo (F-53)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: size, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: active, schema: { type: boolean } }
+      responses:
+        '200': { description: Succes }
+    post:
+      summary: "Creer un code promo"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, type, value]
+              properties:
+                code: { type: string }
+                type: { type: string, enum: [PERCENT, FIXED] }
+                value: { type: integer }
+                startsAt: { type: string }
+                endsAt: { type: string }
+                usageLimit: { type: integer }
+                active: { type: boolean }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '409': { description: Conflit (etat ou regle metier) }
+  /admin/promo-codes/{id}:
+    patch:
+      summary: "Modifier un code promo"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: { type: string }
+                type: { type: string, enum: [PERCENT, FIXED] }
+                value: { type: integer }
+                startsAt: { type: string }
+                endsAt: { type: string }
+                usageLimit: { type: integer }
+                active: { type: boolean }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /admin/promo-codes/{id}/deactivate:
+    patch:
+      summary: "Desactiver un code promo"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+  /admin/deliveries:
+    get:
+      summary: "Lister les courses (status, unassigned) (F-44)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: size, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: unassigned, schema: { type: boolean } }
+      responses:
+        '200': { description: Succes }
+  /admin/deliveries/{id}/assign:
+    post:
+      summary: "Attribuer manuellement une course (F-44)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [courierId]
+              properties:
+                courierId: { type: string, format: uuid }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /admin/deliveries/{id}/reset-code:
+    post:
+      summary: "Nouveau code de livraison apres 5 essais rates (envoye au client)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /admin/payments/{id}/refund:
+    post:
+      summary: "Remboursement total ou partiel (F-33)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount: { type: integer }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /admin/stats:
+    get:
+      summary: "Indicateurs globaux filtrables par periode (F-55)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: query, name: from, schema: { type: string, format: date-time } }
+        - { in: query, name: to, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Succes }
+  /admin/orders/export:
+    get:
+      summary: "Export Excel (.xlsx) des commandes filtrees (F-55)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: restaurantId, schema: { type: string, format: uuid } }
+        - { in: query, name: from, schema: { type: string, format: date-time } }
+        - { in: query, name: to, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Succes }
+  /admin/complaints:
+    get:
+      summary: "Lister les reclamations"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: size, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: status, schema: { type: string } }
+      responses:
+        '200': { description: Succes }
+  /admin/complaints/{id}/status:
+    patch:
+      summary: "Changer le statut OPEN -> IN_PROGRESS -> CLOSED"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [OPEN, IN_PROGRESS, CLOSED] }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }

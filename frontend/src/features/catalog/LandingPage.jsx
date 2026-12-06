@@ -2,10 +2,12 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '../../shared/components/Button.jsx';
 import { Icon } from '../../shared/components/Icon.jsx';
+import { InstallAppButton } from '../../shared/components/InstallAppButton.jsx';
 import { RestaurantCard } from '../../shared/components/RestaurantCard.jsx';
 import { SectionHeading } from '../../shared/components/SectionHeading.jsx';
-import { mockRestaurants } from '../../mocks/restaurants.js';
 import { useCart } from '../cart/CartContext.jsx';
+import { useAuth, roleDestinations } from '../../app/providers.jsx';
+import { toRestaurantCard, useRestaurants } from '../../shared/utils/restaurants.js';
 
 const cities = ['Douala', 'Yaoundé'];
 
@@ -42,7 +44,6 @@ const categories = [
   },
 ];
 
-const restaurants = mockRestaurants;
 
 const deliveryZones = [
   {
@@ -159,6 +160,11 @@ function Header({
   onSearch,
   query,
 }) {
+  const { user, logout } = useAuth();
+  async function handleLogout() {
+    await logout();
+    window.location.assign('/');
+  }
   const homePrefix = authPage ? '/' : '';
   const navLinks = [
     { href: `${homePrefix}#categories`, label: 'Explorer' },
@@ -187,19 +193,39 @@ function Header({
             onSubmit={onSearch}
             query={query}
           />
-          <Button
-            className="header-auth header-auth--signup"
-            onClick={() => onAuthClick('signup')}
-          >
-            S’inscrire
-          </Button>
-          <Button
-            className="header-auth header-auth--login"
-            onClick={() => onAuthClick('login')}
-            variant="outline"
-          >
-            Connexion
-          </Button>
+          {user ? (
+            <>
+              <Button
+                className="header-auth header-auth--signup"
+                href={user.role === 'CLIENT' ? '/commandes' : roleDestinations[user.role]}
+              >
+                {user.role === 'CLIENT' ? 'Mes commandes' : 'Mon espace'}
+              </Button>
+              <Button
+                className="header-auth header-auth--login"
+                onClick={handleLogout}
+                variant="outline"
+              >
+                Déconnexion
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                className="header-auth header-auth--signup"
+                onClick={() => onAuthClick('signup')}
+              >
+                S’inscrire
+              </Button>
+              <Button
+                className="header-auth header-auth--login"
+                onClick={() => onAuthClick('login')}
+                variant="outline"
+              >
+                Connexion
+              </Button>
+            </>
+          )}
           <div className="cart-wrap">
             <button
               aria-expanded={cartOpen}
@@ -253,12 +279,25 @@ function Header({
               {link.label}
             </a>
           ))}
-          <button onClick={() => onAuthClick('signup')} type="button">
-            S’inscrire
-          </button>
-          <button onClick={() => onAuthClick('login')} type="button">
-            Connexion
-          </button>
+          {user ? (
+            <>
+              <a href={user.role === 'CLIENT' ? '/commandes' : roleDestinations[user.role]}>
+                {user.role === 'CLIENT' ? 'Mes commandes' : 'Mon espace'}
+              </a>
+              <button onClick={handleLogout} type="button">
+                Déconnexion
+              </button>
+            </>
+          ) : (
+            <>
+              <button onClick={() => onAuthClick('signup')} type="button">
+                S’inscrire
+              </button>
+              <button onClick={() => onAuthClick('login')} type="button">
+                Connexion
+              </button>
+            </>
+          )}
         </nav>
       )}
     </header>
@@ -356,6 +395,7 @@ function Hero({ city, onCityChange, onQueryChange, onSearch, query }) {
               Paiement Mobile Money ou espèces
             </span>
           </div>
+          <InstallAppButton className="hero__install" />
         </div>
         <div aria-hidden="true" className="hero__stamp">
           <span>Bon</span>
@@ -458,6 +498,7 @@ function AppPromo() {
             livraison. Les applications natives arrivent bientôt.
           </p>
           <div className="app-promo__stores">
+            <InstallAppButton />
             <button aria-disabled="true" className="store-button" disabled type="button">
               <span className="store-button__label">Télécharger sur</span>
               <strong>App Store · Bientôt</strong>
@@ -572,29 +613,23 @@ export function LandingPage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
 
+  const { items: apiRestaurants, loading: restaurantsLoading } = useRestaurants({
+    size: 12,
+    open: 'all',
+  });
   const visibleRestaurants = useMemo(() => {
     const normalizedQuery = normalizeText(query);
-    return restaurants.filter((restaurant) => {
-      const matchesCity = restaurant.city === city;
-      const matchesCategory =
-        !selectedCategory || restaurant.category === selectedCategory;
+    const normalizedCategory = normalizeText(selectedCategory).split(' ').pop();
+    return apiRestaurants.map(toRestaurantCard).filter((restaurant) => {
       const searchableContent = normalizeText(
-        [
-          restaurant.name,
-          restaurant.city,
-          restaurant.category,
-          ...restaurant.neighborhoods,
-          ...restaurant.dishes,
-          ...restaurant.tags,
-        ].join(' '),
+        [restaurant.name, restaurant.city, restaurant.category, ...restaurant.tags].join(' '),
       );
       return (
-        matchesCity &&
-        matchesCategory &&
+        (!normalizedCategory || searchableContent.includes(normalizedCategory.slice(0, 6))) &&
         (!normalizedQuery || searchableContent.includes(normalizedQuery))
       );
     });
-  }, [city, query, selectedCategory]);
+  }, [apiRestaurants, query, selectedCategory]);
 
   function handleSearch(event) {
     event.preventDefault();
@@ -708,7 +743,11 @@ export function LandingPage() {
                 </button>
               )}
             </div>
-            {visibleRestaurants.length > 0 ? (
+            {restaurantsLoading ? (
+              <p className="catalog-result-count" role="status">
+                Chargement des restaurants…
+              </p>
+            ) : visibleRestaurants.length > 0 ? (
               <div className="restaurant-grid">
                 {visibleRestaurants.map((restaurant) => (
                   <Link

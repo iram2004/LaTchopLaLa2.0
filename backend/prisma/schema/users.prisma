@@ -24,19 +24,21 @@ model User {
   failedLogins Int        @default(0) @map("failed_logins")
   lockedUntil  DateTime?  @map("locked_until")
   isAvailable  Boolean    @default(false) @map("is_available") // livreur disponible
+  zone         String? // zone de livraison du livreur (null = toutes zones)
   createdAt    DateTime   @default(now()) @map("created_at")
   updatedAt    DateTime   @updatedAt @map("updated_at")
 
-  addresses     Address[]
-  restaurants   Restaurant[]
-  orders        Order[]
-  deliveries    Delivery[]
-  reviews       Review[]
-  notifications Notification[]
-  complaints    Complaint[]
-  refreshTokens RefreshToken[]
-  resetTokens   PasswordResetToken[]
-  cart          Cart?
+  addresses         Address[]
+  restaurants       Restaurant[]
+  orders            Order[]
+  deliveries        Delivery[]
+  reviews           Review[]
+  notifications     Notification[]
+  complaints        Complaint[]
+  complaintMessages ComplaintMessage[]
+  refreshTokens     RefreshToken[]
+  resetTokens       PasswordResetToken[]
+  cart              Cart?
 
   @@map("users")
 }

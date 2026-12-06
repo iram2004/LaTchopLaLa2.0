@@ -1,0 +1,116 @@
+# Fragment OpenAPI "users". Format : cle "paths:" standard. Le contrat est consomme par le frontend.
+paths:
+  /users/me:
+    get:
+      summary: "Profil et adresses (F-05)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : tout utilisateur connecte."
+      responses:
+        '200': { description: Succes }
+    patch:
+      summary: "Modifier nom, telephone, zone (livreur)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : tout utilisateur connecte."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                phone: { type: string }
+                zone: { type: string }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+  /users/me/password:
+    patch:
+      summary: "Changer de mot de passe (sessions revoquees)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : tout utilisateur connecte."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string }
+                newPassword: { type: string }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+  /users/me/addresses:
+    get:
+      summary: "Lister ses adresses"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : tout utilisateur connecte."
+      responses:
+        '200': { description: Succes }
+    post:
+      summary: "Ajouter une adresse (la premiere devient par defaut)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : tout utilisateur connecte."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [street, city]
+              properties:
+                label: { type: string }
+                street: { type: string }
+                district: { type: string }
+                city: { type: string }
+                latitude: { type: number }
+                longitude: { type: number }
+                isDefault: { type: boolean }
+      responses:
+        '201': { description: Cree }
+        '400': { description: Donnees invalides }
+  /users/me/addresses/{id}:
+    patch:
+      summary: "Modifier une adresse"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : tout utilisateur connecte."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                label: { type: string }
+                street: { type: string }
+                district: { type: string }
+                city: { type: string }
+                latitude: { type: number }
+                longitude: { type: number }
+                isDefault: { type: boolean }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+    delete:
+      summary: "Supprimer une adresse"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : tout utilisateur connecte."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+  /users/me/addresses/{id}/default:
+    patch:
+      summary: "Definir l adresse par defaut"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : tout utilisateur connecte."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }

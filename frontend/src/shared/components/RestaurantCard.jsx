@@ -16,7 +16,7 @@ export function RestaurantCard({ restaurant }) {
         )}
         <span className="restaurant-card__open">
           <span aria-hidden="true" />
-          Ouvert
+          {restaurant.isOpen === false ? 'Fermé' : 'Ouvert'}
         </span>
       </div>
       <div className="restaurant-card__content">

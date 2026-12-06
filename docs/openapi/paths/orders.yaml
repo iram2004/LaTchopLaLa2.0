@@ -1,4 +1,193 @@
-# Fragment OpenAPI "orders" - proprietaire : A
-# Format : cle "paths:" standard. Renseigner les endpoints du module avant de coder
-# (contrat d'abord : le frontend s'appuie dessus).
-paths: {}
+# Fragment OpenAPI "orders". Format : cle "paths:" standard. Le contrat est consomme par le frontend.
+paths:
+  /orders:
+    post:
+      summary: "Creer la commande depuis le panier, en transaction : numero unique, prix figes, frais du restaurant, promo (F-22 a F-24)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: { type: string, enum: [DELIVERY, PICKUP] }
+                addressId: { type: string, format: uuid }
+                address: { type: object }
+                saveAddress: { type: boolean }
+                note: { type: string }
+                promoCode: { type: string }
+                paymentMethod: { type: string, enum: [ONLINE, CASH] }
+      responses:
+        '201': { description: Cree }
+        '400': { description: Donnees invalides }
+        '429': { description: Trop de requetes }
+    get:
+      summary: "Lister les commandes : client = les siennes, restaurateur = ses restaurants (payees), admin = toutes"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : tout utilisateur connecte."
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: size, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: restaurantId, schema: { type: string, format: uuid } }
+        - { in: query, name: search, schema: { type: string } }
+        - { in: query, name: from, schema: { type: string, format: date-time } }
+        - { in: query, name: to, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Succes }
+        '401': { description: Authentification requise }
+        '403': { description: Acces refuse }
+  /orders/{id}:
+    get:
+      summary: "Detail ; le code de livraison n est visible que par le client"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : tout utilisateur connecte."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+  /orders/{id}/history:
+    get:
+      summary: "Historique des statuts (F-46)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : tout utilisateur connecte."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+  /orders/{id}/cancel:
+    post:
+      summary: "Annuler avant acceptation ; remboursement automatique si payee (F-25)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT,ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /orders/{id}/status:
+    patch:
+      summary: "Accepter, refuser (motif obligatoire, remboursement), en preparation, prete, retiree (F-41, F-42)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : RESTAURATEUR,ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [ACCEPTED, REFUSED, PREPARING, READY, COLLECTED] }
+                reason: { type: string }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /orders/{id}/reorder:
+    post:
+      summary: "Recommander a l identique ; plats indisponibles signales (F-50)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirmReplace: { type: boolean }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /orders/{id}/review:
+    post:
+      summary: "Noter (1 a 5) apres livraison, un avis par commande (F-51)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              properties:
+                rating: { type: integer }
+                comment: { type: string }
+      responses:
+        '201': { description: Cree }
+        '400': { description: Donnees invalides }
+        '403': { description: Acces refuse }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+    get:
+      summary: "Lire l avis d une commande"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : tout utilisateur connecte."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+  /orders/{id}/complaints:
+    post:
+      summary: "Ouvrir une reclamation sur la commande (F-56)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: { type: string }
+      responses:
+        '201': { description: Cree }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /promo-codes/validate:
+    post:
+      summary: "Verifier un code promo et calculer la remise (F-23)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+                subtotal: { type: integer }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }

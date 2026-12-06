@@ -31,7 +31,12 @@ export const refundSchema = z.object({ amount: z.number().int().positive().optio
 // F-23 / F-53 : codes promotionnels (modele Prisma PromoCode).
 // Pasted naming equivalent : codePromoSchema.
 export const promoCodeSchema = z.object({
-  code: z.string().trim().min(1).max(50).transform((s) => s.toUpperCase()),
+  code: z
+    .string()
+    .trim()
+    .min(1)
+    .max(50)
+    .transform((s) => s.toUpperCase()),
   type: z.enum(['PERCENT', 'FIXED']),
   value: z.number().int().min(0),
   startsAt: z.string().datetime().optional(),
@@ -51,4 +56,57 @@ export const promoCodeIdSchema = z.object({ id: uuid });
 // Pasted naming equivalent : reclamationSchema.
 export const complaintStatusSchema = z.object({
   status: z.enum(['OPEN', 'IN_PROGRESS', 'CLOSED']),
+});
+
+// --- Listes paginees (F-52, F-53, F-51, F-44) ---------------------------------
+const page = z.coerce.number().int().min(1).default(1);
+const size = z.coerce.number().int().min(1).max(100).default(20);
+const boolQuery = z
+  .enum(['true', 'false'])
+  .transform((v) => v === 'true')
+  .optional();
+const ORDER_STATUSES = [
+  'PENDING_PAYMENT',
+  'PAID',
+  'ACCEPTED',
+  'PREPARING',
+  'READY',
+  'DELIVERING',
+  'COLLECTED',
+  'DELIVERED',
+  'PAYMENT_FAILED',
+  'CANCELLED',
+  'REFUSED',
+  'REFUNDED',
+];
+
+export const periodQuerySchema = z.object({
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+});
+
+export const userListQuerySchema = z.object({
+  page,
+  size,
+  role: z.enum(['CLIENT', 'RESTAURATEUR', 'COURIER', 'ADMIN']).optional(),
+  status: z.enum(['ACTIVE', 'PENDING', 'SUSPENDED']).optional(),
+  search: z.string().trim().min(1).max(100).optional(),
+});
+
+export const promoListQuerySchema = z.object({ page, size, active: boolQuery });
+
+export const reviewListQuerySchema = z.object({ page, size, restaurantId: uuid.optional() });
+
+export const orderExportQuerySchema = periodQuerySchema.extend({
+  status: z
+    .string()
+    .transform((v) =>
+      v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.enum(ORDER_STATUSES)).min(1))
+    .optional(),
+  restaurantId: uuid.optional(),
 });

@@ -1,0 +1,158 @@
+# Fragment OpenAPI "menus". Format : cle "paths:" standard. Le contrat est consomme par le frontend.
+paths:
+  /categories/{id}:
+    patch:
+      summary: "Modifier une categorie"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : RESTAURATEUR,ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                position: { type: integer }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '403': { description: Acces refuse }
+        '404': { description: Introuvable }
+    delete:
+      summary: "Supprimer une categorie (409 si plats deja commandes)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : RESTAURATEUR,ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '403': { description: Acces refuse }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /dishes/{id}:
+    get:
+      summary: "Detail d un plat avec toutes ses options"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : RESTAURATEUR,ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '403': { description: Acces refuse }
+        '404': { description: Introuvable }
+    patch:
+      summary: "Modifier un plat (prix, disponibilite, masquer)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : RESTAURATEUR,ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                categoryId: { type: string, format: uuid }
+                name: { type: string }
+                description: { type: string }
+                price: { type: integer }
+                available: { type: boolean }
+                hidden: { type: boolean }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '403': { description: Acces refuse }
+        '404': { description: Introuvable }
+    delete:
+      summary: "Supprimer un plat jamais commande (sinon le masquer : 409)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : RESTAURATEUR,ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '403': { description: Acces refuse }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /dishes/{id}/photo:
+    post:
+      summary: "Photo du plat (multipart, champ photo, JPEG/PNG 2 Mo, nom aleatoire)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : RESTAURATEUR,ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo: { type: string, format: binary }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '403': { description: Acces refuse }
+        '404': { description: Introuvable }
+  /dishes/{id}/options:
+    post:
+      summary: "Ajouter une option (taille, supplement) au prix ajuste (F-15)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : RESTAURATEUR,ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                groupName: { type: string }
+                name: { type: string }
+                priceDelta: { type: integer }
+                available: { type: boolean }
+      responses:
+        '201': { description: Cree }
+        '400': { description: Donnees invalides }
+        '403': { description: Acces refuse }
+        '404': { description: Introuvable }
+  /dish-options/{id}:
+    patch:
+      summary: "Modifier une option"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : RESTAURATEUR,ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                groupName: { type: string }
+                name: { type: string }
+                priceDelta: { type: integer }
+                available: { type: boolean }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '403': { description: Acces refuse }
+        '404': { description: Introuvable }
+    delete:
+      summary: "Supprimer une option"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : RESTAURATEUR,ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '403': { description: Acces refuse }
+        '404': { description: Introuvable }

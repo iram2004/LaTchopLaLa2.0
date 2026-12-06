@@ -21,6 +21,11 @@ enum OrderStatus {
   REFUNDED
 }
 
+enum PaymentMethod {
+  ONLINE
+  CASH // paiement a la livraison (F-35), si active par l'administrateur
+}
+
 enum PromoType {
   PERCENT
   FIXED
@@ -41,17 +46,19 @@ model Cart {
 }
 
 model CartItem {
-  id        String   @id @default(uuid()) @db.Uuid
-  cartId    String   @map("cart_id") @db.Uuid
-  dishId    String   @map("dish_id") @db.Uuid
-  quantity  Int
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id         String   @id @default(uuid()) @db.Uuid
+  cartId     String   @map("cart_id") @db.Uuid
+  dishId     String   @map("dish_id") @db.Uuid
+  quantity   Int
+  optionIds  String[] @default([]) @map("option_ids") @db.Uuid // options choisies (F-15)
+  optionsKey String   @default("") @map("options_key") // ids d'options tries, pour l'unicite
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
 
   cart Cart @relation(fields: [cartId], references: [id], onDelete: Cascade)
   dish Dish @relation(fields: [dishId], references: [id])
 
-  @@unique([cartId, dishId])
+  @@unique([cartId, dishId, optionsKey])
   @@map("cart_items")
 }
 
@@ -74,26 +81,28 @@ model PromoCode {
 }
 
 model Order {
-  id            String      @id @default(uuid()) @db.Uuid
-  number        String      @unique // numero de commande unique (F-24)
-  clientId      String      @map("client_id") @db.Uuid
-  restaurantId  String      @map("restaurant_id") @db.Uuid
-  addressId     String?     @map("address_id") @db.Uuid
-  promoCodeId   String?     @map("promo_code_id") @db.Uuid
-  mode          OrderMode
-  status        OrderStatus @default(PENDING_PAYMENT)
-  note          String?
-  refusalReason String?     @map("refusal_reason")
-  subtotal      Int
-  deliveryFee   Int         @default(0) @map("delivery_fee")
-  discount      Int         @default(0)
-  total         Int // >= 0
-  createdAt     DateTime    @default(now()) @map("created_at")
-  updatedAt     DateTime    @updatedAt @map("updated_at")
+  id              String        @id @default(uuid()) @db.Uuid
+  number          String        @unique // numero de commande unique (F-24)
+  clientId        String        @map("client_id") @db.Uuid
+  restaurantId    String        @map("restaurant_id") @db.Uuid
+  addressId       String?       @map("address_id") @db.Uuid
+  promoCodeId     String?       @map("promo_code_id") @db.Uuid
+  mode            OrderMode
+  paymentMethod   PaymentMethod @default(ONLINE) @map("payment_method")
+  status          OrderStatus   @default(PENDING_PAYMENT)
+  deliveryAddress String?       @map("delivery_address") // adresse figee a la commande
+  note            String?
+  refusalReason   String?       @map("refusal_reason")
+  subtotal        Int
+  deliveryFee     Int           @default(0) @map("delivery_fee")
+  discount        Int           @default(0)
+  total           Int // >= 0
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
 
   client     User       @relation(fields: [clientId], references: [id])
   restaurant Restaurant @relation(fields: [restaurantId], references: [id])
-  address    Address?   @relation(fields: [addressId], references: [id])
+  address    Address?   @relation(fields: [addressId], references: [id], onDelete: SetNull)
   promoCode  PromoCode? @relation(fields: [promoCodeId], references: [id])
 
   items         OrderItem[]
@@ -114,7 +123,8 @@ model OrderItem {
   dishId    String   @map("dish_id") @db.Uuid
   name      String // nom fige au moment de la commande
   quantity  Int // > 0
-  unitPrice Int      @map("unit_price") // prix fige
+  unitPrice Int      @map("unit_price") // prix fige, options comprises
+  options   Json? // options figees : [{ id, groupName, name, priceDelta }]
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 

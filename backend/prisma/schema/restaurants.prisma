@@ -60,10 +60,28 @@ model Dish {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  category   Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  category   Category     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   orderItems OrderItem[]
   cartItems  CartItem[]
+  options    DishOption[]
 
   @@index([categoryId])
   @@map("dishes")
+}
+
+// Options d'un plat (taille, supplements) : le prix s'ajuste selon les options choisies (F-15)
+model DishOption {
+  id         String   @id @default(uuid()) @db.Uuid
+  dishId     String   @map("dish_id") @db.Uuid
+  groupName  String   @default("Options") @map("group_name") // ex. Taille, Supplements
+  name       String
+  priceDelta Int      @default(0) @map("price_delta") // >= 0, ajoute au prix du plat
+  available  Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  dish Dish @relation(fields: [dishId], references: [id], onDelete: Cascade)
+
+  @@index([dishId])
+  @@map("dish_options")
 }

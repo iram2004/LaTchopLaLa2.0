@@ -1,0 +1,61 @@
+# Fragment OpenAPI "complaints". Format : cle "paths:" standard. Le contrat est consomme par le frontend.
+paths:
+  /complaints:
+    post:
+      summary: "Ouvrir une reclamation (F-56)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, message]
+              properties:
+                orderId: { type: string, format: uuid }
+                message: { type: string }
+      responses:
+        '201': { description: Cree }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+    get:
+      summary: "Reclamations : les siennes (client) ou toutes (admin)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT,ADMIN."
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: size, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: status, schema: { type: string } }
+      responses:
+        '200': { description: Succes }
+  /complaints/{id}:
+    get:
+      summary: "Detail et fil de messages"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT,ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+  /complaints/{id}/messages:
+    post:
+      summary: "Ajouter un message (une reponse admin passe la reclamation en cours)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT,ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string }
+      responses:
+        '201': { description: Cree }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }

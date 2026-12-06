@@ -44,6 +44,13 @@ const iconShapes = {
     </>
   ),
   check: <path d="m5 12 4 4L19 6" />,
+  download: (
+    <>
+      <path d="M12 3v12" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M5 21h14" />
+    </>
+  ),
   shield: (
     <>
       <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" />
@@ -98,6 +105,42 @@ const iconShapes = {
   ),
   phone: (
     <path d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm5 15h2" />
+  ),
+  receipt: (
+    <>
+      <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" />
+      <path d="M9 8h6M9 12h6M9 16h3" />
+    </>
+  ),
+  chart: (
+    <>
+      <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+    </>
+  ),
+  wallet: (
+    <>
+      <path d="M4 6.5h15a2 2 0 0 1 2 2V19H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h13" />
+      <path d="M16 12h5v4h-5a2 2 0 0 1 0-4Z" />
+      <path d="M17 14h.01" />
+    </>
+  ),
+  message: (
+    <>
+      <path d="M4 5h16v12H9l-5 4V5Z" />
+      <path d="M8 9h8M8 13h5" />
+    </>
+  ),
+  tag: (
+    <>
+      <path d="M20 13 13 20 3 10V4h6l11 9Z" />
+      <circle cx="7.5" cy="7.5" r="1" />
+    </>
+  ),
+  logout: (
+    <>
+      <path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5" />
+      <path d="M14 16l4-4-4-4M18 12H9" />
+    </>
   ),
   mail: (
     <>

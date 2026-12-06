@@ -23,6 +23,12 @@ export const registerSchema = z.object({
   password: passwordSchema,
 });
 
+// F-04 : inscription professionnelle (restaurateur ou livreur).
+export const registerPartnerSchema = registerSchema.extend({
+  role: z.enum(['RESTAURATEUR', 'COURIER']),
+  zone: z.string().trim().min(1).max(120).optional(),
+});
+
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1).max(128),

@@ -15,6 +15,10 @@ model Delivery {
   courierId        String?        @map("courier_id") @db.Uuid
   status           DeliveryStatus @default(AVAILABLE)
   confirmationCode String         @map("confirmation_code") // code a 4 chiffres (F-45)
+  codeAttempts     Int            @default(0) @map("code_attempts") // 5 essais maximum
+  courierLat       Float?         @map("courier_lat") // position du livreur (F-46)
+  courierLng       Float?         @map("courier_lng")
+  locationAt       DateTime?      @map("location_at")
   acceptedAt       DateTime?      @map("accepted_at")
   pickedUpAt       DateTime?      @map("picked_up_at")
   deliveredAt      DateTime?      @map("delivered_at")
@@ -52,8 +56,26 @@ model Complaint {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  order  Order @relation(fields: [orderId], references: [id])
-  author User  @relation(fields: [authorId], references: [id])
+  order    Order              @relation(fields: [orderId], references: [id])
+  author   User               @relation(fields: [authorId], references: [id])
+  messages ComplaintMessage[]
 
+  @@index([authorId])
   @@map("complaints")
+}
+
+// Echange de messages d'une reclamation (F-56)
+model ComplaintMessage {
+  id          String   @id @default(uuid()) @db.Uuid
+  complaintId String   @map("complaint_id") @db.Uuid
+  authorId    String   @map("author_id") @db.Uuid
+  content     String
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  complaint Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  author    User      @relation(fields: [authorId], references: [id])
+
+  @@index([complaintId])
+  @@map("complaint_messages")
 }

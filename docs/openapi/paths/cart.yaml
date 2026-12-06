@@ -1,0 +1,84 @@
+# Fragment OpenAPI "cart". Format : cle "paths:" standard. Le contrat est consomme par le frontend.
+paths:
+  /cart:
+    get:
+      summary: "Panier du client avec prix recalcules et plats indisponibles signales (F-20)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT."
+      responses:
+        '200': { description: Succes }
+        '401': { description: Authentification requise }
+    put:
+      summary: "Remplacer le contenu du panier ; 409 + requiresConfirmation si autre restaurant (F-21)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items: { type: array, items: { type: object } }
+                confirmReplace: { type: boolean }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '409': { description: Conflit (etat ou regle metier) }
+    delete:
+      summary: "Vider le panier"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT."
+      responses:
+        '200': { description: Succes }
+  /cart/items:
+    post:
+      summary: "Ajouter un plat (409 si autre restaurant sans confirmReplace)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dishId, quantity]
+              properties:
+                dishId: { type: string, format: uuid }
+                quantity: { type: integer }
+                optionIds: { type: array, items: { type: string } }
+                confirmReplace: { type: boolean }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '409': { description: Conflit (etat ou regle metier) }
+  /cart/items/{id}:
+    patch:
+      summary: "Changer la quantite (> 0)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity]
+              properties:
+                quantity: { type: integer }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '404': { description: Introuvable }
+    delete:
+      summary: "Retirer un article"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }

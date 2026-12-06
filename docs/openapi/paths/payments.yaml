@@ -1,4 +1,130 @@
-# Fragment OpenAPI "payments" - proprietaire : B
-# Format : cle "paths:" standard. Renseigner les endpoints du module avant de coder
-# (contrat d'abord : le frontend s'appuie dessus).
-paths: {}
+# Fragment OpenAPI "payments". Format : cle "paths:" standard. Le contrat est consomme par le frontend.
+paths:
+  /orders/{orderId}/payment:
+    post:
+      summary: "Initier le paiement (reference unique, redirection) (F-30)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT."
+      parameters:
+        - { in: path, name: orderId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: Cree }
+        '403': { description: Acces refuse }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /payments/initier:
+    post:
+      summary: "Ancienne route d initiation (corps orderId)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId]
+              properties:
+                orderId: { type: string, format: uuid }
+      responses:
+        '201': { description: Cree }
+        '403': { description: Acces refuse }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /payments/webhook:
+    post:
+      summary: "Webhook du prestataire : signature HMAC (x-signature), idempotent, montant et devise reverifies (F-31)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [externalRef, status, amount, currency]
+              properties:
+                externalRef: { type: string }
+                status: { type: string, enum: [SUCCEEDED, FAILED, EXPIRED] }
+                amount: { type: integer }
+                currency: { type: string }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '401': { description: Authentification requise }
+        '409': { description: Conflit (etat ou regle metier) }
+  /payments/mock/confirm:
+    post:
+      summary: "Adaptateur simule : la fausse page de paiement choisit l issue (hors production)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : CLIENT."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [externalRef]
+              properties:
+                externalRef: { type: string }
+                status: { type: string, enum: [SUCCEEDED, FAILED] }
+      responses:
+        '200': { description: Succes }
+        '403': { description: Acces refuse }
+        '404': { description: Introuvable }
+  /payments:
+    get:
+      summary: "Historique des paiements filtrable par periode (F-34)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN,RESTAURATEUR."
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: size, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: restaurantId, schema: { type: string, format: uuid } }
+        - { in: query, name: from, schema: { type: string, format: date-time } }
+        - { in: query, name: to, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Succes }
+  /payments/dues:
+    get:
+      summary: "Sommes dues par restaurant (commandes livrees : sous-total - remise) (F-34)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN,RESTAURATEUR."
+      parameters:
+        - { in: query, name: restaurantId, schema: { type: string, format: uuid } }
+        - { in: query, name: from, schema: { type: string, format: date-time } }
+        - { in: query, name: to, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Succes }
+  /payments/export:
+    get:
+      summary: "Export Excel (.xlsx) de l historique des paiements (F-34)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN,RESTAURATEUR."
+      parameters:
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: restaurantId, schema: { type: string, format: uuid } }
+        - { in: query, name: from, schema: { type: string, format: date-time } }
+        - { in: query, name: to, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Succes }
+  /settings:
+    get:
+      summary: "Reglages publics (cashOnDelivery) (F-35)"
+      responses:
+        '200': { description: Succes }
+  /admin/settings:
+    put:
+      summary: "Activer ou non le paiement a la livraison (F-35)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : ADMIN."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cashOnDelivery: { type: boolean }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }

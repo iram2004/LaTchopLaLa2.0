@@ -48,9 +48,41 @@ export const validateDeliverySchema = z
   .object({
     codeConfirmation: confirmationCodeSchema.optional(),
     confirmationCode: confirmationCodeSchema.optional(),
+    cashCollected: z.boolean().optional(), // F-35 : encaissement confirme par le livreur
   })
   .refine((data) => data.codeConfirmation ?? data.confirmationCode, {
     message: 'codeConfirmation requis',
     path: ['codeConfirmation'],
   })
-  .transform((data) => ({ confirmationCode: data.codeConfirmation ?? data.confirmationCode }));
+  .transform((data) => ({
+    confirmationCode: data.codeConfirmation ?? data.confirmationCode,
+    ...(data.cashCollected !== undefined && { cashCollected: data.cashCollected }),
+  }));
+
+export const availabilitySchema = z.object({ isAvailable: z.boolean() }).strict();
+
+export const locationSchema = z
+  .object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) })
+  .strict();
+
+const pagination = {
+  page: z.coerce.number().int().min(1).default(1),
+  size: z.coerce.number().int().min(1).max(100).default(20),
+};
+
+export const deliveryListQuerySchema = z.object({
+  ...pagination,
+  active: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+});
+
+export const adminDeliveryListQuerySchema = z.object({
+  ...pagination,
+  status: z.enum(['AVAILABLE', 'ACCEPTED', 'PICKED_UP', 'DELIVERING', 'DELIVERED']).optional(),
+  unassigned: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+});

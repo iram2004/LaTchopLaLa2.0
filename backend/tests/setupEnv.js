@@ -4,3 +4,4 @@ process.env.DATABASE_URL ??= 'postgresql://latchoplala:latchoplala@localhost:543
 process.env.JWT_ACCESS_SECRET ??= 'test-access-secret-test-access-secret';
 process.env.JWT_REFRESH_SECRET ??= 'test-refresh-secret-test-refresh-secret';
 process.env.PAYMENT_WEBHOOK_SECRET ??= 'test-webhook-secret';
+process.env.MAIL_TRANSPORT ??= 'log';

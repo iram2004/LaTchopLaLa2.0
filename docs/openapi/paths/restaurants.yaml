@@ -12,7 +12,7 @@ paths:
   /restaurants:
     get:
       summary: Lister et filtrer les restaurants ouverts (F-10, F-11)
-      description: Les restaurants non actifs ou fermes ne sont jamais renvoyes.
+      description: Restaurants valides uniquement. Recherche par nom, cuisine ou nom de plat. open=true (defaut), false ou all.
       parameters:
         - in: query
           name: page
@@ -104,12 +104,10 @@ paths:
         required: true
         schema: { type: string, format: uuid }
     get:
-      summary: Consulter un de ses restaurants (F-13)
-      security: [{ bearerAuth: [] }]
+      summary: Fiche publique d un restaurant valide (F-12)
+      description: Jeton facultatif ; le proprietaire (ou l admin) voit aussi un restaurant en attente ou suspendu. Detail de gestion - GET /restaurants/mine/{id}.
       responses:
         '200': { description: Détails du restaurant }
-        '401': { description: Authentification requise }
-        '403': { description: Rôle restaurateur requis }
         '404': { description: Restaurant introuvable }
     patch:
       summary: Modifier les informations ou l'ouverture du restaurant (F-13)
@@ -139,3 +137,121 @@ paths:
         '401': { description: Authentification requise }
         '403': { description: Rôle restaurateur requis }
         '404': { description: Restaurant introuvable }
+  /restaurants/mine/{id}:
+    get:
+      summary: "Detail d un restaurant du restaurateur connecte (tous statuts)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : RESTAURATEUR."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '401': { description: Authentification requise }
+        '403': { description: Acces refuse }
+        '404': { description: Introuvable }
+  /restaurants/{id}/menu:
+    get:
+      summary: "Menu public groupe par categorie, avec options ; plats masques exclus (F-12)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+  /restaurants/{id}/photo:
+    post:
+      summary: "Photo du restaurant (multipart, champ photo, JPEG/PNG 2 Mo)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : RESTAURATEUR."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo: { type: string, format: binary }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '404': { description: Introuvable }
+  /restaurants/{id}/stats:
+    get:
+      summary: "Tableau de bord restaurateur : commandes, chiffre d affaires, top plats (F-54)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : RESTAURATEUR."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: from, schema: { type: string, format: date-time } }
+        - { in: query, name: to, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+  /restaurants/{id}/reviews:
+    get:
+      summary: "Avis publics d un restaurant (F-51)"
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: size, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+  /restaurants/{id}/categories:
+    get:
+      summary: "Categories du restaurant (gestion)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : RESTAURATEUR,ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '403': { description: Acces refuse }
+        '404': { description: Introuvable }
+    post:
+      summary: "Creer une categorie (F-14)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : RESTAURATEUR,ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                position: { type: integer }
+      responses:
+        '201': { description: Cree }
+        '400': { description: Donnees invalides }
+        '403': { description: Acces refuse }
+  /restaurants/{id}/dishes:
+    post:
+      summary: "Creer un plat (F-14)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : RESTAURATEUR,ADMIN."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [categoryId, name, price]
+              properties:
+                categoryId: { type: string, format: uuid }
+                name: { type: string }
+                description: { type: string }
+                price: { type: integer }
+                available: { type: boolean }
+                hidden: { type: boolean }
+      responses:
+        '201': { description: Cree }
+        '400': { description: Donnees invalides }
+        '403': { description: Acces refuse }

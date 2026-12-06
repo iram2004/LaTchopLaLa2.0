@@ -1,4 +1,126 @@
-# Fragment OpenAPI "deliveries" - proprietaire : B
-# Format : cle "paths:" standard. Renseigner les endpoints du module avant de coder
-# (contrat d'abord : le frontend s'appuie dessus).
-paths: {}
+# Fragment OpenAPI "deliveries". Format : cle "paths:" standard. Le contrat est consomme par le frontend.
+paths:
+  /deliveries/availability:
+    patch:
+      summary: "Changer sa disponibilite (seuls les livreurs disponibles sont alertes)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : COURIER."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isAvailable]
+              properties:
+                isAvailable: { type: boolean }
+      responses:
+        '200': { description: Succes }
+        '403': { description: Acces refuse }
+  /deliveries/available:
+    get:
+      summary: "Courses disponibles de la zone du livreur (F-43)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : COURIER."
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: size, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Succes }
+        '403': { description: Acces refuse }
+  /deliveries/mine:
+    get:
+      summary: "Courses du livreur"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : COURIER."
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: size, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: active, schema: { type: boolean } }
+      responses:
+        '200': { description: Succes }
+  /deliveries/{id}/accept:
+    post:
+      summary: "Accepter une course : le premier livreur qui accepte l obtient (F-43)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : COURIER."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '404': { description: Introuvable }
+        '409': { description: Conflit (etat ou regle metier) }
+  /deliveries/{id}/status:
+    patch:
+      summary: "PICKED_UP (commande prete seulement) puis DELIVERING (F-45) ; alias /statut"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : COURIER."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [PICKED_UP, DELIVERING] }
+      responses:
+        '200': { description: Succes }
+        '403': { description: Acces refuse }
+        '409': { description: Conflit (etat ou regle metier) }
+  /deliveries/{id}/confirm:
+    post:
+      summary: "Livraison confirmee par le code a 4 chiffres, 5 essais max (F-45) ; alias /valider"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : COURIER."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmationCode]
+              properties:
+                confirmationCode: { type: string }
+                cashCollected: { type: boolean }
+      responses:
+        '200': { description: Succes }
+        '400': { description: Donnees invalides }
+        '403': { description: Acces refuse }
+        '409': { description: Conflit (etat ou regle metier) }
+  /deliveries/{id}/location:
+    patch:
+      summary: "Position du livreur (F-46)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : COURIER."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lat, lng]
+              properties:
+                lat: { type: number }
+                lng: { type: number }
+      responses:
+        '200': { description: Succes }
+        '403': { description: Acces refuse }
+        '409': { description: Conflit (etat ou regle metier) }
+  /deliveries/{id}/tracking:
+    get:
+      summary: "Suivi : statut, position, historique ; code pour le client (F-46) ; alias /suivi"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : tout utilisateur connecte."
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Succes }
+        '403': { description: Acces refuse }
+        '404': { description: Introuvable }

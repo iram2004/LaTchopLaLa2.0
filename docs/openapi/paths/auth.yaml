@@ -120,6 +120,35 @@ paths:
       responses:
         '200': { description: Mot de passe reinitialise et sessions actives revoquees }
         '400': { description: Lien invalide, expire ou deja utilise }
+  /auth/register/partner:
+    post:
+      summary: "Inscription restaurateur ou livreur, compte en attente de validation (F-04)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, phone, password, role]
+              properties:
+                name: { type: string }
+                email: { type: string }
+                phone: { type: string }
+                password: { type: string }
+                role: { type: string, enum: [RESTAURATEUR, COURIER] }
+                zone: { type: string }
+      responses:
+        '201': { description: Cree }
+        '400': { description: Donnees invalides }
+        '409': { description: Conflit (etat ou regle metier) }
+  /auth/me:
+    get:
+      summary: "Profil de l utilisateur connecte (role, statut)"
+      security: [{ bearerAuth: [] }]
+      description: "Roles : tout utilisateur connecte."
+      responses:
+        '200': { description: Succes }
+        '401': { description: Authentification requise }
 components:
   schemas:
     AuthUser:

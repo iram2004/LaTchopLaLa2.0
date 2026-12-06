@@ -1,6 +1,7 @@
 // Logique metier du module "restaurants" (acces base via prisma depuis ../../core/prisma.js).
 import { prisma } from '../../core/prisma.js';
 import { notFound } from '../../core/errors.js';
+import { pageArgs, paginated, periodWhere } from '../../core/pagination.js';
 
 const managedRestaurantFields = {
   id: true,
@@ -14,11 +15,70 @@ const managedRestaurantFields = {
   estimatedMins: true,
   isOpen: true,
   status: true,
+  avgRating: true,
+  ratingCount: true,
   createdAt: true,
   updatedAt: true,
 };
 
+const publicListFields = {
+  id: true,
+  name: true,
+  cuisine: true,
+  photo: true,
+  avgRating: true,
+  estimatedMins: true,
+  deliveryFee: true,
+  isOpen: true,
+};
+
+const publicDetailFields = {
+  id: true,
+  name: true,
+  description: true,
+  cuisine: true,
+  photo: true,
+  openingHours: true,
+  deliveryZone: true,
+  deliveryFee: true,
+  estimatedMins: true,
+  isOpen: true,
+  avgRating: true,
+  ratingCount: true,
+};
+
+// Statuts comptes dans le chiffre d'affaires restaurateur (commande payee et non remboursee).
+const REVENUE_STATUSES = [
+  'PAID',
+  'ACCEPTED',
+  'PREPARING',
+  'READY',
+  'DELIVERING',
+  'COLLECTED',
+  'DELIVERED',
+];
+
+const dishPublicSelect = {
+  id: true,
+  name: true,
+  description: true,
+  price: true,
+  photo: true,
+  available: true,
+  options: {
+    where: { available: true },
+    orderBy: [{ groupName: 'asc' }, { priceDelta: 'asc' }],
+    select: { id: true, groupName: true, name: true, priceDelta: true },
+  },
+};
+
 export function createRestaurantsService({ database = prisma } = {}) {
+  const findOwned = async (ownerId, id, select = managedRestaurantFields) => {
+    const restaurant = await database.restaurant.findFirst({ where: { id, ownerId }, select });
+    if (!restaurant) throw notFound('Restaurant introuvable');
+    return restaurant;
+  };
+
   return {
     async listOwnedRestaurants(ownerId) {
       return database.restaurant.findMany({
@@ -41,12 +101,7 @@ export function createRestaurantsService({ database = prisma } = {}) {
     },
 
     async getOwnedRestaurant(ownerId, id) {
-      const restaurant = await database.restaurant.findFirst({
-        where: { id, ownerId },
-        select: managedRestaurantFields,
-      });
-      if (!restaurant) throw notFound('Restaurant introuvable');
-      return restaurant;
+      return findOwned(ownerId, id);
     },
 
     async updateOwnedRestaurant(ownerId, id, input) {
@@ -59,6 +114,55 @@ export function createRestaurantsService({ database = prisma } = {}) {
       return database.restaurant.findFirst({ where, select: managedRestaurantFields });
     },
 
+    // Photo du restaurant (JPEG/PNG, 2 Mo, nom aleatoire via uploadImage).
+    async setOwnedRestaurantPhoto(ownerId, id, filename) {
+      return this.updateOwnedRestaurant(ownerId, id, { photo: `/uploads/${filename}` });
+    },
+
+    // F-12 : fiche publique. Le proprietaire voit aussi son restaurant non valide.
+    async getRestaurant(id, user) {
+      const restaurant = await database.restaurant.findUnique({
+        where: { id },
+        select: { ...publicDetailFields, status: true, ownerId: true },
+      });
+      const isOwner = restaurant && user && restaurant.ownerId === user.id;
+      const isAdmin = user?.role === 'ADMIN';
+      if (!restaurant || (restaurant.status !== 'ACTIVE' && !isOwner && !isAdmin)) {
+        throw notFound('Restaurant introuvable');
+      }
+      const rest = { ...restaurant };
+      delete rest.ownerId;
+      if (!isOwner && !isAdmin) delete rest.status;
+      return rest;
+    },
+
+    // F-12 : menu public groupe par categorie ; plats masques exclus, indisponibles signales.
+    // Le proprietaire (ou l'admin) voit aussi les plats masques, avec toutes les options.
+    async getMenu(id, user) {
+      const restaurant = await this.getRestaurant(id, user);
+      const owned =
+        user?.role === 'ADMIN' ||
+        (Boolean(user) &&
+          (await database.restaurant.count({ where: { id, ownerId: user.id } })) > 0);
+      const categories = await database.category.findMany({
+        where: { restaurantId: id },
+        orderBy: [{ position: 'asc' }, { name: 'asc' }],
+        select: {
+          id: true,
+          name: true,
+          position: true,
+          dishes: {
+            where: owned ? {} : { hidden: false },
+            orderBy: { name: 'asc' },
+            select: owned
+              ? { ...dishPublicSelect, hidden: true, options: { orderBy: [{ groupName: 'asc' }] } }
+              : dishPublicSelect,
+          },
+        },
+      });
+      return { restaurant, categories };
+    },
+
     async listRestaurants({
       page = 1,
       size = 20,
@@ -67,12 +171,28 @@ export function createRestaurantsService({ database = prisma } = {}) {
       minRating,
       minPrice,
       maxPrice,
+      open = 'true',
     } = {}) {
       const hasPriceFilter = minPrice !== undefined || maxPrice !== undefined;
       const where = {
         status: 'ACTIVE',
-        isOpen: true,
-        ...(search && { name: { contains: search, mode: 'insensitive' } }),
+        ...(open !== 'all' && { isOpen: open === 'true' }),
+        // F-11 : recherche par nom de restaurant, type de cuisine ou nom de plat.
+        ...(search && {
+          OR: [
+            { name: { contains: search, mode: 'insensitive' } },
+            { cuisine: { contains: search, mode: 'insensitive' } },
+            {
+              categories: {
+                some: {
+                  dishes: {
+                    some: { hidden: false, name: { contains: search, mode: 'insensitive' } },
+                  },
+                },
+              },
+            },
+          ],
+        }),
         ...(cuisine && { cuisine: { contains: cuisine, mode: 'insensitive' } }),
         ...(minRating !== undefined && { avgRating: { gte: minRating } }),
         ...(hasPriceFilter && {
@@ -100,15 +220,7 @@ export function createRestaurantsService({ database = prisma } = {}) {
           skip,
           take: size,
           orderBy: [{ name: 'asc' }, { id: 'asc' }],
-          select: {
-            id: true,
-            name: true,
-            cuisine: true,
-            photo: true,
-            avgRating: true,
-            estimatedMins: true,
-            deliveryFee: true,
-          },
+          select: publicListFields,
         }),
       ]);
 
@@ -122,10 +234,70 @@ export function createRestaurantsService({ database = prisma } = {}) {
         },
       };
     },
+
+    // F-54 : tableau de bord restaurateur (commandes, chiffre d'affaires, plats les plus vendus).
+    async getOwnedRestaurantStats(ownerId, id, period = {}) {
+      await findOwned(ownerId, id, { id: true });
+      const where = { restaurantId: id, ...periodWhere(period) };
+      const revenueWhere = { ...where, status: { in: REVENUE_STATUSES } };
+      const [byStatus, revenue, topDishes] = await Promise.all([
+        database.order.groupBy({ by: ['status'], where, _count: { _all: true } }),
+        database.order.aggregate({
+          where: revenueWhere,
+          _sum: { total: true, subtotal: true, discount: true, deliveryFee: true },
+          _count: { _all: true },
+          _avg: { total: true },
+        }),
+        database.orderItem.groupBy({
+          by: ['dishId', 'name'],
+          where: { order: revenueWhere },
+          _sum: { quantity: true },
+          orderBy: { _sum: { quantity: 'desc' } },
+          take: 5,
+        }),
+      ]);
+      const ordersByStatus = Object.fromEntries(byStatus.map((s) => [s.status, s._count._all]));
+      return {
+        period: { from: period.from ?? null, to: period.to ?? null },
+        totalOrders: byStatus.reduce((sum, s) => sum + s._count._all, 0),
+        paidOrders: revenue._count._all,
+        ordersByStatus,
+        revenue: revenue._sum.total ?? 0,
+        netRevenue: (revenue._sum.subtotal ?? 0) - (revenue._sum.discount ?? 0),
+        averageBasket: Math.round(revenue._avg.total ?? 0),
+        topDishes: topDishes.map((d) => ({
+          dishId: d.dishId,
+          name: d.name,
+          quantity: d._sum.quantity ?? 0,
+        })),
+      };
+    },
+
+    // Liste admin de tous les restaurants (F-52), filtrable par statut.
+    async listAllRestaurants({ page = 1, size = 20, status, search } = {}) {
+      const where = {
+        ...(status && { status }),
+        ...(search && { name: { contains: search, mode: 'insensitive' } }),
+      };
+      const [total, items] = await database.$transaction([
+        database.restaurant.count({ where }),
+        database.restaurant.findMany({
+          where,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          ...pageArgs({ page, size }),
+          select: {
+            ...managedRestaurantFields,
+            owner: { select: { id: true, name: true, email: true, phone: true, status: true } },
+          },
+        }),
+      ]);
+      return paginated(items, total, { page, size });
+    },
   };
 }
 
 const restaurantsService = createRestaurantsService();
+export default restaurantsService;
 export const {
   createRestaurant,
   getOwnedRestaurant,

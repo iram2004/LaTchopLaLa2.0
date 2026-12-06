@@ -11,21 +11,32 @@ enum PaymentStatus {
 }
 
 model Payment {
-  id              String        @id @default(uuid()) @db.Uuid
-  orderId         String        @map("order_id") @db.Uuid
-  provider        String // mock | nom de l'agregateur
-  externalRef     String        @unique @map("external_ref") // reference unique (F-30)
-  amount          Int
-  currency        String        @default("XAF")
-  status          PaymentStatus @default(INITIATED)
-  refundedAmount  Int           @default(0) @map("refunded_amount")
-  webhookPayload  Json?         @map("webhook_payload")
-  lastWebhookAt   DateTime?     @map("last_webhook_at")
-  createdAt       DateTime      @default(now()) @map("created_at")
-  updatedAt       DateTime      @updatedAt @map("updated_at")
+  id             String        @id @default(uuid()) @db.Uuid
+  orderId        String        @map("order_id") @db.Uuid
+  provider       String // mock | nom de l'agregateur
+  externalRef    String        @unique @map("external_ref") // reference unique (F-30)
+  amount         Int
+  currency       String        @default("XAF")
+  status         PaymentStatus @default(INITIATED)
+  refundedAmount Int           @default(0) @map("refunded_amount")
+  webhookPayload Json?         @map("webhook_payload")
+  lastWebhookAt  DateTime?     @map("last_webhook_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
 
   order Order @relation(fields: [orderId], references: [id])
 
   @@index([status])
   @@map("payments")
+}
+
+// Reglages de la plateforme modifiables par l'administrateur (ex. paiement a la livraison, F-35)
+model Setting {
+  id        String   @id @default(uuid()) @db.Uuid
+  key       String   @unique
+  value     Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("settings")
 }

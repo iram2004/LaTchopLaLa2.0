@@ -129,12 +129,20 @@ describe('restaurants service', () => {
         avgRating: true,
         estimatedMins: true,
         deliveryFee: true,
+        isOpen: true,
       },
     });
     expect(result).toEqual({
       items: [{ id: 'restaurant-id', name: 'Chez Mama' }],
       pagination: { page: 2, size: 5, total: 1, totalPages: 1 },
     });
+  });
+
+  it('can include closed restaurants when open=all (F-11)', async () => {
+    const database = createDatabase();
+    const service = createRestaurantsService({ database });
+    await service.listRestaurants(restaurantListQuerySchema.parse({ open: 'all' }));
+    expect(database.restaurant.count).toHaveBeenCalledWith({ where: { status: 'ACTIVE' } });
   });
 
   it('applies name, cuisine, rating and available-dish price filters', async () => {
@@ -155,7 +163,19 @@ describe('restaurants service', () => {
         where: {
           status: 'ACTIVE',
           isOpen: true,
-          name: { contains: 'mama', mode: 'insensitive' },
+          OR: [
+            { name: { contains: 'mama', mode: 'insensitive' } },
+            { cuisine: { contains: 'mama', mode: 'insensitive' } },
+            {
+              categories: {
+                some: {
+                  dishes: {
+                    some: { hidden: false, name: { contains: 'mama', mode: 'insensitive' } },
+                  },
+                },
+              },
+            },
+          ],
           cuisine: { contains: 'camerounaise', mode: 'insensitive' },
           avgRating: { gte: 4.5 },
           categories: {
