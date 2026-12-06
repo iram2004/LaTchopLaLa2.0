@@ -1,0 +1,38 @@
+# Blueprint Render : API Express LaTchopLaLa (dossier backend/).
+# La base PostgreSQL est hebergee sur Neon : collez son URL dans DATABASE_URL.
+services:
+  - type: web
+    name: latchoplala-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: backend
+    buildCommand: npm ci && npx prisma generate && npx prisma migrate deploy
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: PAYMENT_WEBHOOK_SECRET
+        generateValue: true
+      - key: PAYMENT_PROVIDER
+        value: mock
+      - key: PAYMENT_CURRENCY
+        value: XAF
+      # log : e-mails journalises (pas de serveur SMTP). Passer a smtp avec SMTP_* pour un envoi reel.
+      - key: MAIL_TRANSPORT
+        value: log
+      - key: UPLOAD_DIR
+        value: ./uploads
