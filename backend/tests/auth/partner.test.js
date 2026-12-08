@@ -62,8 +62,16 @@ describe('registerPartner', () => {
       zone: 'Akwa',
     });
     expect(sendMail.mock.calls[0][0].text).toContain('validation');
+    expect(sendMail.mock.calls[0][0].subject).toBe(
+      'Votre compte est en cours de validation - LaTchopLaLa',
+    );
     expect(notifyAdmins).toHaveBeenCalled();
     expect(result.user.status).toBe('PENDING');
+    // Feedback affiche par le frontend apres l'inscription.
+    expect(result.pendingValidation).toBe(true);
+    expect(result.message).toBe(
+      'Votre compte est en cours de validation. Vous recevrez un e-mail.',
+    );
   });
 
   it('me renvoie le profil sans mot de passe', async () => {

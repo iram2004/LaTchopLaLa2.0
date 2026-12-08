@@ -51,6 +51,22 @@ describe('restaurant management schemas', () => {
     expect(updateRestaurantSchema.safeParse({ deliveryFee: -1 }).success).toBe(false);
     expect(updateRestaurantSchema.safeParse({}).success).toBe(false);
   });
+
+  it('accepts multipart text fields on creation and never lets the image be removed', () => {
+    expect(
+      createRestaurantSchema.parse({
+        name: 'Chez Mama',
+        deliveryFee: '500',
+        estimatedMins: '30',
+        openingHours: '{"text":"10 h - 22 h"}',
+      }),
+    ).toMatchObject({ deliveryFee: 500, estimatedMins: 30, openingHours: { text: '10 h - 22 h' } });
+    expect(createRestaurantSchema.safeParse({ name: 'X1', deliveryFee: 'abc' }).success).toBe(
+      false,
+    );
+    expect(updateRestaurantSchema.safeParse({ photo: null }).success).toBe(false);
+    expect(updateRestaurantSchema.safeParse({ photo: '' }).success).toBe(false);
+  });
 });
 
 describe('restaurants service', () => {
@@ -58,13 +74,35 @@ describe('restaurants service', () => {
     const database = createDatabase();
     const service = createRestaurantsService({ database });
 
-    const result = await service.createRestaurant('owner-id', { name: 'Chez Mama' });
+    const result = await service.createRestaurant('owner-id', {
+      name: 'Chez Mama',
+      photo: '/uploads/mama.jpg',
+    });
 
     expect(database.restaurant.create).toHaveBeenCalledWith({
-      data: { name: 'Chez Mama', ownerId: 'owner-id', status: 'PENDING', isOpen: false },
+      data: {
+        name: 'Chez Mama',
+        photo: '/uploads/mama.jpg',
+        ownerId: 'owner-id',
+        status: 'PENDING',
+        isOpen: false,
+      },
       select: expect.any(Object),
     });
     expect(result).toMatchObject({ status: 'PENDING', isOpen: false, ownerId: 'owner-id' });
+  });
+
+  it('refuses to create a restaurant without an image', async () => {
+    const database = createDatabase();
+    const service = createRestaurantsService({ database });
+
+    await expect(
+      service.createRestaurant('owner-id', { name: 'Sans photo' }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining('image du restaurant est obligatoire'),
+    });
+    expect(database.restaurant.create).not.toHaveBeenCalled();
   });
 
   it('only returns restaurants owned by the requesting restaurateur', async () => {
@@ -110,7 +148,13 @@ describe('restaurants service', () => {
   it('lists only active and open restaurants with stable pagination', async () => {
     const database = createDatabase({
       total: 1,
-      items: [{ id: 'restaurant-id', name: 'Chez Mama' }],
+      items: [
+        {
+          id: 'restaurant-id',
+          name: 'Chez Mama',
+          categories: [{ dishes: [{ name: 'Ndole' }] }, { dishes: [{ name: 'Eru' }] }],
+        },
+      ],
     });
     const service = createRestaurantsService({ database });
 
@@ -134,10 +178,17 @@ describe('restaurants service', () => {
         deliveryFee: true,
         isOpen: true,
         deliveryZone: true,
+        categories: {
+          select: {
+            dishes: { where: { hidden: false, available: true }, select: { name: true } },
+          },
+        },
       },
     });
     expect(result).toEqual({
-      items: [{ id: 'restaurant-id', name: 'Chez Mama', orderCount: 0 }],
+      items: [
+        { id: 'restaurant-id', name: 'Chez Mama', dishNames: ['Ndole', 'Eru'], orderCount: 0 },
+      ],
       pagination: { page: 2, size: 5, total: 1, totalPages: 1 },
     });
   });
@@ -222,10 +273,14 @@ describe('dynamic ranking (popular, top_rated, recommended)', () => {
     const { database, service } = setup();
     await service.listRestaurants({ sort: 'popular' });
     const { where } = database.order.groupBy.mock.calls[0][0];
-    expect(where.status.in).toEqual(
-      expect.arrayContaining(['PAID', 'ACCEPTED', 'DELIVERED']),
-    );
-    for (const excluded of ['PENDING_PAYMENT', 'PAYMENT_FAILED', 'CANCELLED', 'REFUSED', 'REFUNDED']) {
+    expect(where.status.in).toEqual(expect.arrayContaining(['PAID', 'ACCEPTED', 'DELIVERED']));
+    for (const excluded of [
+      'PENDING_PAYMENT',
+      'PAYMENT_FAILED',
+      'CANCELLED',
+      'REFUSED',
+      'REFUNDED',
+    ]) {
       expect(where.status.in).not.toContain(excluded);
     }
   });

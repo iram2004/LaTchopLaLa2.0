@@ -1,6 +1,6 @@
 // Logique metier du module "restaurants" (acces base via prisma depuis ../../core/prisma.js).
 import { prisma } from '../../core/prisma.js';
-import { notFound } from '../../core/errors.js';
+import { badRequest, notFound } from '../../core/errors.js';
 import { pageArgs, paginated, periodWhere } from '../../core/pagination.js';
 import { countOrdersByRestaurant, globalAverageRating, sortRestaurants } from './ranking.js';
 
@@ -33,7 +33,17 @@ const publicListFields = {
   deliveryFee: true,
   isOpen: true,
   deliveryZone: true,
+  // Noms des plats commandables : la recherche client filtre aussi par nom de plat.
+  categories: {
+    select: { dishes: { where: { hidden: false, available: true }, select: { name: true } } },
+  },
 };
+
+// Remplace les categories par une simple liste de noms de plats.
+const withDishNames = ({ categories, ...restaurant }) => ({
+  ...restaurant,
+  dishNames: (categories ?? []).flatMap((category) => category.dishes.map((dish) => dish.name)),
+});
 
 const publicDetailFields = {
   id: true,
@@ -92,6 +102,9 @@ export function createRestaurantsService({ database = prisma } = {}) {
     },
 
     async createRestaurant(ownerId, input) {
+      if (!input.photo) {
+        throw badRequest('Une image du restaurant est obligatoire (JPEG ou PNG, 2 Mo maximum)');
+      }
       return database.restaurant.create({
         data: {
           ...input,
@@ -235,7 +248,7 @@ export function createRestaurantsService({ database = prisma } = {}) {
           database,
           items.map((r) => r.id),
         );
-        items = items.map((r) => ({ ...r, orderCount: counts[r.id] ?? 0 }));
+        items = items.map((r) => ({ ...withDishNames(r), orderCount: counts[r.id] ?? 0 }));
       } else {
         // Classement dynamique : calcule sur tous les restaurants filtres, puis pagine.
         const all = await database.restaurant.findMany({ where, select: publicListFields });
@@ -247,18 +260,16 @@ export function createRestaurantsService({ database = prisma } = {}) {
           globalAverageRating(database),
         ]);
         const ranked = sortRestaurants(
-          all.map((r) => ({ ...r, orderCount: counts[r.id] ?? 0 })),
+          all.map((r) => ({ ...withDishNames(r), orderCount: counts[r.id] ?? 0 })),
           sort,
           { globalRating },
         );
         total = ranked.length;
-        items = ranked
-          .slice(skip, skip + size)
-          .map(({ bayesian, score, ...r }) => ({
-            ...r,
-            rankingScore: Math.round(score * 1000) / 1000,
-            weightedRating: Math.round(bayesian * 100) / 100,
-          }));
+        items = ranked.slice(skip, skip + size).map(({ bayesian, score, ...r }) => ({
+          ...r,
+          rankingScore: Math.round(score * 1000) / 1000,
+          weightedRating: Math.round(bayesian * 100) / 100,
+        }));
       }
 
       return {

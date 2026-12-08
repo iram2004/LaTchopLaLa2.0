@@ -40,7 +40,10 @@ export function popularity(orderCount, maxOrderCount) {
 
 export function rankingScore(restaurant, { globalRating, maxOrderCount }) {
   const rating = bayesianRating(restaurant, globalRating) / 5;
-  return RATING_WEIGHT * rating + POPULARITY_WEIGHT * popularity(restaurant.orderCount ?? 0, maxOrderCount);
+  return (
+    RATING_WEIGHT * rating +
+    POPULARITY_WEIGHT * popularity(restaurant.orderCount ?? 0, maxOrderCount)
+  );
 }
 
 const byName = (a, b) => a.name.localeCompare(b.name, 'fr') || a.id.localeCompare(b.id);

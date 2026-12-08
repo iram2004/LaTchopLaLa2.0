@@ -20,6 +20,8 @@ const sections = [
 
 const ACTIVE_STATUSES = 'PAID,ACCEPTED,PREPARING,READY';
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+// Valeur du choix « Nouvelle catégorie » dans la modale de plat.
+const NEW_CATEGORY = '__new__';
 
 function StatusBadge({ children, kind = 'positive' }) {
   return (
@@ -46,6 +48,94 @@ function checkPhoto(file) {
   if (!['image/jpeg', 'image/png'].includes(file.type)) return 'Choisissez une image JPEG ou PNG.';
   if (file.size > MAX_PHOTO_BYTES) return 'La photo doit peser 2 Mo maximum.';
   return '';
+}
+
+// URL d'apercu locale d'un fichier choisi (liberee quand le fichier change).
+function usePreviewUrl(file) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!file) {
+      setUrl('');
+      return undefined;
+    }
+    const next = URL.createObjectURL(file);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [file]);
+  return url;
+}
+
+// Selecteur d'image avec apercu (JPEG ou PNG, 2 Mo maximum).
+function PhotoPicker({ id, label, previewUrl, error, onChange, required = false }) {
+  return (
+    <div className="restaurant-field restaurant-field--full restaurant-photo-picker">
+      <span>
+        {label} {required && <strong aria-hidden="true">*</strong>}
+      </span>
+      <div className="restaurant-photo-picker__body">
+        <div className="restaurant-photo-picker__preview">
+          {previewUrl ? (
+            <img alt="Aperçu de l’image choisie" src={previewUrl} />
+          ) : (
+            <Icon name="store" size={26} />
+          )}
+        </div>
+        <div className="restaurant-photo-picker__control">
+          <label className="button button--outline" htmlFor={id}>
+            {previewUrl ? 'Changer l’image' : 'Choisir une image'}
+          </label>
+          <input
+            accept="image/jpeg,image/png"
+            aria-describedby={`${id}-hint`}
+            className="sr-only"
+            id={id}
+            onChange={onChange}
+            type="file"
+          />
+          <small id={`${id}-hint`}>JPEG ou PNG, 2 Mo maximum.</small>
+          {error && (
+            <small className="restaurant-field__error" role="alert">
+              {error}
+            </small>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Modale de formulaire : fermeture par Echap, par le fond ou par « Annuler ».
+function FormModal({ titleId, title, onClose, onSubmit, submitLabel, submitDisabled, children }) {
+  useEffect(() => {
+    const onKey = (event) => event.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div
+      className="restaurant-dialog-backdrop"
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <form
+        aria-labelledby={titleId}
+        aria-modal="true"
+        className="restaurant-dialog"
+        onSubmit={onSubmit}
+        role="dialog"
+      >
+        <h2 id={titleId}>{title}</h2>
+        {children}
+        <div className="restaurant-dialog__actions">
+          <Button onClick={onClose} variant="outline">
+            Annuler
+          </Button>
+          <Button disabled={submitDisabled} type="submit">
+            {submitLabel}
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
 }
 
 function uploadPhoto(path, file) {
@@ -217,7 +307,27 @@ function restaurantPayload(form) {
   };
 }
 
-function RestaurantForm({ form, setForm, onSubmit, submitLabel, onPhoto }) {
+// Creation en multipart : champs texte + fichier « photo » (image obligatoire, F-13).
+function restaurantFormData(form, photo) {
+  const data = new FormData();
+  Object.entries(restaurantPayload(form)).forEach(([key, value]) => {
+    if (value === null || value === undefined) return;
+    data.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
+  });
+  data.append('photo', photo);
+  return data;
+}
+
+function RestaurantForm({
+  form,
+  setForm,
+  onSubmit,
+  submitLabel,
+  onPhoto,
+  photoPreview,
+  photoError,
+  photoRequired,
+}) {
   const field = (key, label, props = {}) => (
     <label className={`restaurant-field${props.full ? ' restaurant-field--full' : ''}`}>
       <span>{label}</span>
@@ -247,12 +357,14 @@ function RestaurantForm({ form, setForm, onSubmit, submitLabel, onPhoto }) {
           full: true,
           input: { placeholder: 'Tous les jours, 10 h – 22 h' },
         })}
-        {onPhoto && (
-          <label className="restaurant-field restaurant-field--full">
-            <span>Photo JPEG ou PNG (2 Mo maximum)</span>
-            <input accept="image/jpeg,image/png" onChange={onPhoto} type="file" />
-          </label>
-        )}
+        <PhotoPicker
+          error={photoError}
+          id="restaurant-photo"
+          label="Image du restaurant"
+          onChange={onPhoto}
+          previewUrl={photoPreview}
+          required={photoRequired}
+        />
       </div>
       <Button type="submit">{submitLabel}</Button>
     </form>
@@ -276,12 +388,17 @@ export function RestaurateurPage() {
   const [dishPhoto, setDishPhoto] = useState(null);
   const [photoError, setPhotoError] = useState('');
   const [restaurantForm, setRestaurantForm] = useState(emptyRestaurantForm);
+  const [newRestaurantPhoto, setNewRestaurantPhoto] = useState(null);
+  const [restaurantPhotoError, setRestaurantPhotoError] = useState('');
+  const [categoryForm, setCategoryForm] = useState(null);
   const [stats, setStats] = useState(null);
   const [period, setPeriod] = useState({ from: '', to: '' });
   const [payments, setPayments] = useState(null);
   const seenPaid = useRef(null);
 
   const restaurant = restaurants?.find((r) => r.id === restaurantId) ?? null;
+  const newRestaurantPreview = usePreviewUrl(newRestaurantPhoto);
+  const dishPhotoPreview = usePreviewUrl(dishPhoto);
 
   const showFeedback = (text, kind = 'success') => setFeedback({ text, kind });
   const fail = useCallback((error) => setFeedback({ text: error.message, kind: 'error' }), []);
@@ -403,12 +520,19 @@ export function RestaurateurPage() {
         });
         showFeedback('Les informations du restaurant ont été enregistrées.');
       } else {
+        if (!newRestaurantPhoto) {
+          setRestaurantPhotoError('L’image du restaurant est obligatoire.');
+          return;
+        }
         const created = await api('/restaurants', {
           method: 'POST',
-          body: restaurantPayload(restaurantForm),
+          body: restaurantFormData(restaurantForm, newRestaurantPhoto),
         });
+        setNewRestaurantPhoto(null);
         setRestaurantId(created.id);
-        showFeedback('Restaurant créé : ajoutez au moins un plat disponible pour le publier automatiquement.');
+        showFeedback(
+          'Restaurant créé : ajoutez au moins un plat disponible pour le publier automatiquement.',
+        );
       }
       await loadRestaurants();
     } catch (error) {
@@ -416,10 +540,23 @@ export function RestaurateurPage() {
     }
   }
 
+  // Creation : l'image est gardee en memoire (apercu) et envoyee avec le formulaire.
+  function selectNewRestaurantPhoto(event) {
+    const file = event.target.files?.[0] ?? null;
+    const error = checkPhoto(file);
+    setRestaurantPhotoError(error);
+    if (error) event.target.value = '';
+    else if (file) setNewRestaurantPhoto(file);
+  }
+
   async function changeRestaurantPhoto(event) {
     const file = event.target.files?.[0];
     const error = checkPhoto(file);
-    if (error) return showFeedback(error, 'error');
+    setRestaurantPhotoError(error);
+    if (error) {
+      event.target.value = '';
+      return undefined;
+    }
     try {
       await uploadPhoto(`/restaurants/${restaurantId}/photo`, file);
       await loadRestaurants();
@@ -430,16 +567,22 @@ export function RestaurateurPage() {
     return undefined;
   }
 
-  async function addCategory() {
-    const name = window.prompt('Nom de la nouvelle catégorie');
-    if (!name?.trim()) return;
+  function createCategory(name) {
+    return api(`/restaurants/${restaurantId}/categories`, {
+      method: 'POST',
+      body: { name, position: menu?.categories.length ?? 0 },
+    });
+  }
+
+  async function saveCategory(event) {
+    event.preventDefault();
+    const name = categoryForm.name.trim();
+    if (!name) return;
     try {
-      await api(`/restaurants/${restaurantId}/categories`, {
-        method: 'POST',
-        body: { name: name.trim(), position: menu?.categories.length ?? 0 },
-      });
+      await createCategory(name);
+      setCategoryForm(null);
       await loadMenu();
-      showFeedback(`Catégorie « ${name.trim()} » ajoutée.`);
+      showFeedback(`Catégorie « ${name} » ajoutée.`);
     } catch (error) {
       fail(error);
     }
@@ -455,14 +598,19 @@ export function RestaurateurPage() {
             description: dish.description ?? '',
             price: String(dish.price),
             available: dish.available,
+            photo: dish.photo ?? '',
+            newCategory: '',
           }
         : {
             id: null,
-            categoryId: categoryId || menu?.categories[0]?.id || '',
+            // Menu vide : la modale propose directement de creer la categorie.
+            categoryId: categoryId || menu?.categories[0]?.id || NEW_CATEGORY,
             name: '',
             description: '',
             price: '',
             available: true,
+            photo: '',
+            newCategory: '',
           },
     );
     setDishPhoto(null);
@@ -479,6 +627,13 @@ export function RestaurateurPage() {
       available: dishForm.available,
     };
     try {
+      if (dishForm.categoryId === NEW_CATEGORY) {
+        const category = await createCategory(dishForm.newCategory.trim());
+        body.categoryId = category.id;
+        // En cas d'echec du plat, la categorie creee reste selectionnee (pas de doublon).
+        setDishForm((current) => current && { ...current, categoryId: category.id });
+        await loadMenu();
+      }
       const saved = dishForm.id
         ? await api(`/dishes/${dishForm.id}`, { method: 'PATCH', body })
         : await api(`/restaurants/${restaurantId}/dishes`, { method: 'POST', body });
@@ -600,6 +755,8 @@ export function RestaurateurPage() {
           onClick={() => {
             setRestaurantId('');
             setRestaurantForm(emptyRestaurantForm);
+            setNewRestaurantPhoto(null);
+            setRestaurantPhotoError('');
             setSection('restaurant');
           }}
           variant="outline"
@@ -674,7 +831,10 @@ export function RestaurateurPage() {
           {!restaurant && section !== 'restaurant' && (
             <div className="restaurant-empty">
               <h2>Aucun restaurant pour le moment</h2>
-              <p>Créez votre restaurant : il est publié automatiquement dès qu’un plat est disponible.</p>
+              <p>
+                Créez votre restaurant : il est publié automatiquement dès qu’un plat est
+                disponible.
+              </p>
               <Button onClick={() => setSection('restaurant')}>Créer mon restaurant</Button>
             </div>
           )}
@@ -748,11 +908,11 @@ export function RestaurateurPage() {
                   <p>Gérez vos catégories, vos plats et leur disponibilité.</p>
                 </div>
                 <div className="restaurant-order__actions">
-                  <Button onClick={addCategory} variant="outline">
-                    Ajouter une catégorie
+                  <Button onClick={() => setCategoryForm({ name: '' })} variant="outline">
+                    <Icon name="plus" size={17} /> Créer une catégorie
                   </Button>
-                  <Button disabled={!menu?.categories.length} onClick={() => startDishForm()}>
-                    Ajouter un plat
+                  <Button disabled={!menu} onClick={() => startDishForm()}>
+                    <Icon name="plus" size={17} /> Ajouter un plat
                   </Button>
                 </div>
               </div>
@@ -861,7 +1021,10 @@ export function RestaurateurPage() {
               {menu && !menu.categories.length && (
                 <div className="restaurant-empty">
                   <h2>Votre menu est vide</h2>
-                  <p>Ajoutez une catégorie, puis votre premier plat.</p>
+                  <p>Créez une catégorie (ex. Plats, Boissons), puis votre premier plat.</p>
+                  <Button onClick={() => startDishForm()}>
+                    <Icon name="plus" size={17} /> Créer mon catalogue
+                  </Button>
                 </div>
               )}
             </section>
@@ -879,8 +1042,11 @@ export function RestaurateurPage() {
               </div>
               <RestaurantForm
                 form={restaurantForm}
-                onPhoto={restaurant ? changeRestaurantPhoto : null}
+                onPhoto={restaurant ? changeRestaurantPhoto : selectNewRestaurantPhoto}
                 onSubmit={saveRestaurant}
+                photoError={restaurantPhotoError}
+                photoPreview={restaurant ? restaurant.photo : newRestaurantPreview}
+                photoRequired={!restaurant}
                 setForm={setRestaurantForm}
                 submitLabel={restaurant ? 'Enregistrer les modifications' : 'Créer le restaurant'}
               />
@@ -990,88 +1156,109 @@ export function RestaurateurPage() {
         </div>
       </div>
 
+      {categoryForm && (
+        <FormModal
+          onClose={() => setCategoryForm(null)}
+          onSubmit={saveCategory}
+          submitDisabled={!categoryForm.name.trim()}
+          submitLabel="Créer la catégorie"
+          title="Créer une catégorie"
+          titleId="category-form-title"
+        >
+          <p>Les plats de votre carte sont regroupés par catégorie (ex. Plats, Boissons).</p>
+          <label className="restaurant-field">
+            <span>Nom de la catégorie</span>
+            <input
+              autoFocus
+              maxLength={80}
+              onChange={(event) => setCategoryForm({ name: event.target.value })}
+              placeholder="Ex. Plats traditionnels"
+              required
+              value={categoryForm.name}
+            />
+          </label>
+        </FormModal>
+      )}
+
       {dishForm && (
-        <div className="restaurant-dialog-backdrop">
-          <form
-            aria-labelledby="dish-form-title"
-            aria-modal="true"
-            className="restaurant-dialog"
-            onSubmit={saveDish}
-            role="dialog"
-          >
-            <h2 id="dish-form-title">{dishForm.id ? 'Modifier le plat' : 'Ajouter un plat'}</h2>
+        <FormModal
+          onClose={() => setDishForm(null)}
+          onSubmit={saveDish}
+          submitDisabled={Boolean(photoError)}
+          submitLabel="Enregistrer le plat"
+          title={dishForm.id ? 'Modifier le plat' : 'Ajouter un plat'}
+          titleId="dish-form-title"
+        >
+          <label className="restaurant-field">
+            <span>Nom du plat</span>
+            <input
+              autoFocus
+              maxLength={120}
+              onChange={(event) => setDishForm({ ...dishForm, name: event.target.value })}
+              required
+              value={dishForm.name}
+            />
+          </label>
+          <label className="restaurant-field">
+            <span>Catégorie</span>
+            <select
+              onChange={(event) => setDishForm({ ...dishForm, categoryId: event.target.value })}
+              required
+              value={dishForm.categoryId}
+            >
+              {menu?.categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+              <option value={NEW_CATEGORY}>+ Nouvelle catégorie…</option>
+            </select>
+          </label>
+          {dishForm.categoryId === NEW_CATEGORY && (
             <label className="restaurant-field">
-              <span>Nom du plat</span>
+              <span>Nom de la nouvelle catégorie</span>
               <input
-                autoFocus
-                maxLength={120}
-                onChange={(event) => setDishForm({ ...dishForm, name: event.target.value })}
+                maxLength={80}
+                onChange={(event) => setDishForm({ ...dishForm, newCategory: event.target.value })}
+                placeholder="Ex. Plats, Boissons"
                 required
-                value={dishForm.name}
+                value={dishForm.newCategory}
               />
             </label>
-            <label className="restaurant-field">
-              <span>Catégorie</span>
-              <select
-                onChange={(event) => setDishForm({ ...dishForm, categoryId: event.target.value })}
-                required
-                value={dishForm.categoryId}
-              >
-                {menu?.categories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="restaurant-field">
-              <span>Description</span>
-              <textarea
-                maxLength={1000}
-                onChange={(event) => setDishForm({ ...dishForm, description: event.target.value })}
-                rows={2}
-                value={dishForm.description}
-              />
-            </label>
-            <label className="restaurant-field">
-              <span>Prix en FCFA</span>
-              <input
-                min="0"
-                onChange={(event) => setDishForm({ ...dishForm, price: event.target.value })}
-                required
-                type="number"
-                value={dishForm.price}
-              />
-            </label>
-            <label className="restaurant-field">
-              <span>Photo JPEG ou PNG (2 Mo maximum)</span>
-              <input
-                accept="image/jpeg,image/png"
-                onChange={(event) => {
-                  const file = event.target.files?.[0] ?? null;
-                  const error = checkPhoto(file);
-                  setPhotoError(error);
-                  setDishPhoto(error ? null : file);
-                  if (error) event.target.value = '';
-                }}
-                type="file"
-              />
-              {photoError && (
-                <small className="restaurant-field__error" role="alert">
-                  {photoError}
-                </small>
-              )}
-            </label>
-            <div className="restaurant-dialog__actions">
-              <Button onClick={() => setDishForm(null)} variant="outline">
-                Annuler
-              </Button>
-              <Button disabled={Boolean(photoError)} type="submit">
-                Enregistrer le plat
-              </Button>
-            </div>
-          </form>
-        </div>
+          )}
+          <label className="restaurant-field">
+            <span>Description</span>
+            <textarea
+              maxLength={1000}
+              onChange={(event) => setDishForm({ ...dishForm, description: event.target.value })}
+              rows={2}
+              value={dishForm.description}
+            />
+          </label>
+          <label className="restaurant-field">
+            <span>Prix en FCFA</span>
+            <input
+              min="0"
+              onChange={(event) => setDishForm({ ...dishForm, price: event.target.value })}
+              required
+              type="number"
+              value={dishForm.price}
+            />
+          </label>
+          <PhotoPicker
+            error={photoError}
+            id="dish-photo"
+            label="Photo du plat"
+            onChange={(event) => {
+              const file = event.target.files?.[0] ?? null;
+              const error = checkPhoto(file);
+              setPhotoError(error);
+              setDishPhoto(error ? null : file);
+              if (error) event.target.value = '';
+            }}
+            previewUrl={dishPhotoPreview || dishForm.photo}
+          />
+        </FormModal>
       )}
 
       {dialog?.kind === 'refuse' && (

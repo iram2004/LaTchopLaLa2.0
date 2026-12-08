@@ -22,6 +22,20 @@ export const restaurantListQuerySchema = z
     { path: ['maxPrice'], message: 'maxPrice doit etre superieur ou egal a minPrice' },
   );
 
+// Formulaire multipart (creation avec photo) : les champs arrivent en texte.
+const fromText = (schema, parse) =>
+  z.preprocess((value) => {
+    if (value === '' || value === null) return value === '' ? undefined : null;
+    if (typeof value !== 'string') return value;
+    try {
+      return parse(value);
+    } catch {
+      return value;
+    }
+  }, schema);
+const textNumber = (schema) => fromText(schema, Number);
+const textJson = (schema) => fromText(schema, JSON.parse);
+
 const restaurantFields = {
   name: z.string().trim().min(2).max(120),
   description: z.string().trim().max(2000).nullable(),
@@ -35,16 +49,18 @@ const restaurantFields = {
 
 export const restaurantIdParamsSchema = z.object({ id: z.string().uuid() });
 
+// Creation : JSON ou multipart (fichier "photo" via Multer). L'image est obligatoire :
+// fichier envoye OU URL dans "photo" (verifie par le service, apres Multer).
 export const createRestaurantSchema = z
   .object({
     name: restaurantFields.name,
     description: restaurantFields.description.optional(),
     cuisine: restaurantFields.cuisine.optional(),
-    photo: restaurantFields.photo.optional(),
-    openingHours: restaurantFields.openingHours.optional(),
+    photo: z.string().trim().min(1).max(2048).optional(),
+    openingHours: textJson(restaurantFields.openingHours.optional()),
     deliveryZone: restaurantFields.deliveryZone.optional(),
-    deliveryFee: restaurantFields.deliveryFee.optional(),
-    estimatedMins: restaurantFields.estimatedMins.optional(),
+    deliveryFee: textNumber(restaurantFields.deliveryFee.optional()),
+    estimatedMins: textNumber(restaurantFields.estimatedMins.optional()),
   })
   .strict();
 
@@ -53,7 +69,8 @@ export const updateRestaurantSchema = z
     name: restaurantFields.name.optional(),
     description: restaurantFields.description.optional(),
     cuisine: restaurantFields.cuisine.optional(),
-    photo: restaurantFields.photo.optional(),
+    // Une image ne peut pas etre retiree : on peut seulement la remplacer.
+    photo: z.string().trim().min(1).max(2048).optional(),
     openingHours: restaurantFields.openingHours.optional(),
     deliveryZone: restaurantFields.deliveryZone.optional(),
     deliveryFee: restaurantFields.deliveryFee.optional(),

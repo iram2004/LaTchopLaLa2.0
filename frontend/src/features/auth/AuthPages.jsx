@@ -37,9 +37,9 @@ function FormField({
       <div className={`auth-field__control${error ? ' auth-field__control--error' : ''}`}>
         {prefix && <span className="auth-field__prefix">{prefix}</span>}
         <input
-          aria-describedby={[hint ? hintId : null, error ? errorId : null]
-            .filter(Boolean)
-            .join(' ') || undefined}
+          aria-describedby={
+            [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined
+          }
           aria-invalid={Boolean(error)}
           autoComplete={autoComplete}
           id={id}
@@ -64,15 +64,7 @@ function FormField({
   );
 }
 
-function PasswordField({
-  id,
-  label,
-  value,
-  onChange,
-  error,
-  autoComplete,
-  placeholder,
-}) {
+function PasswordField({ id, label, value, onChange, error, autoComplete, placeholder }) {
   const [visible, setVisible] = useState(false);
   const errorId = `${id}-error`;
 
@@ -81,7 +73,9 @@ function PasswordField({
       <label className="auth-field__label" htmlFor={id}>
         {label}
       </label>
-      <div className={`auth-field__control auth-field__control--password${error ? ' auth-field__control--error' : ''}`}>
+      <div
+        className={`auth-field__control auth-field__control--password${error ? ' auth-field__control--error' : ''}`}
+      >
         <input
           aria-describedby={error ? errorId : undefined}
           aria-invalid={Boolean(error)}
@@ -134,7 +128,10 @@ function ProfileSelector({ value, onChange }) {
 
 function Feedback({ children, kind = 'error' }) {
   return (
-    <p className={`auth-feedback auth-feedback--${kind}`} role={kind === 'error' ? 'alert' : 'status'}>
+    <p
+      className={`auth-feedback auth-feedback--${kind}`}
+      role={kind === 'error' ? 'alert' : 'status'}
+    >
       {children}
     </p>
   );
@@ -232,9 +229,7 @@ export function LoginPage() {
           : (roleDestinations[user.role] ?? '/');
       navigate(destination, { replace: true });
     } catch (error) {
-      setMessage(
-        getAuthError(error, 'Connexion impossible. Vérifiez vos identifiants.', 'login'),
-      );
+      setMessage(getAuthError(error, 'Connexion impossible. Vérifiez vos identifiants.', 'login'));
     } finally {
       setSubmitting(false);
     }
@@ -382,7 +377,11 @@ export function RegisterPage() {
       });
     } catch (error) {
       setMessage(
-        getAuthError(error, 'Inscription impossible. Vérifiez les informations saisies.', 'register'),
+        getAuthError(
+          error,
+          'Inscription impossible. Vérifiez les informations saisies.',
+          'register',
+        ),
       );
     } finally {
       setSubmitting(false);
@@ -483,7 +482,10 @@ export function RegisterPage() {
           <Icon className="auth-professional__arrow" name="arrowRight" size={19} />
         </Link>
         <Link className="auth-professional__card" to="/inscription/livreur">
-          <span aria-hidden="true" className="auth-professional__icon auth-professional__icon--green">
+          <span
+            aria-hidden="true"
+            className="auth-professional__icon auth-professional__icon--green"
+          >
             <Icon name="truck" size={21} />
           </span>
           <span>
@@ -508,11 +510,7 @@ export function PendingAuthPage({
   actionLabel = 'Retour à l’inscription',
 }) {
   return (
-    <AuthShell
-      compact
-      description={description}
-      title={title}
-    >
+    <AuthShell compact description={description} title={title}>
       <div className="auth-pending">
         <p>{statusMessage}</p>
         <Link className="button button--primary" to={actionHref}>
@@ -522,6 +520,9 @@ export function PendingAuthPage({
     </AuthShell>
   );
 }
+
+const PARTNER_PENDING_FEEDBACK =
+  'Votre compte est en cours de validation. Vous recevrez un e-mail.';
 
 // F-04 : inscription restaurateur ou livreur, compte inactif jusqu'a validation par l'admin.
 export function PartnerRegisterPage({ role }) {
@@ -554,7 +555,7 @@ export function PartnerRegisterPage({ role }) {
     if (Object.keys(nextErrors).length > 0) return;
     setSubmitting(true);
     try {
-      await api('/auth/register/partner', {
+      const result = await api('/auth/register/partner', {
         method: 'POST',
         body: {
           role,
@@ -566,9 +567,8 @@ export function PartnerRegisterPage({ role }) {
         },
       });
       setSuccess(true);
-      setMessage(
-        'Demande envoyée. Votre compte sera activé après validation par l’administrateur ; vous serez prévenu par e-mail.',
-      );
+      // Message renvoye par l'API (compte en attente de validation par l'administrateur).
+      setMessage(result?.message ?? PARTNER_PENDING_FEEDBACK);
     } catch (error) {
       setSuccess(false);
       setMessage(getAuthError(error, 'Inscription impossible.', 'register'));
@@ -589,6 +589,10 @@ export function PartnerRegisterPage({ role }) {
       {success ? (
         <div className="auth-pending">
           <Feedback kind="success">{message}</Feedback>
+          <p className="auth-pending__hint">
+            Un administrateur va vérifier votre demande. Vous pourrez vous connecter dès que votre
+            compte sera validé.
+          </p>
           <Link className="button button--primary" to="/connexion">
             Retour à la connexion
           </Link>
@@ -819,7 +823,8 @@ export function ResetPasswordPage() {
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (password.length < 8) return setMessage('Le mot de passe doit contenir au moins 8 caractères.');
+    if (password.length < 8)
+      return setMessage('Le mot de passe doit contenir au moins 8 caractères.');
     if (password !== confirm) return setMessage('Les mots de passe ne correspondent pas.');
     try {
       await api('/auth/reset-password', { method: 'POST', body: { token, newPassword: password } });
@@ -831,7 +836,11 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <AuthShell compact description="Choisissez un nouveau mot de passe." title="Nouveau mot de passe">
+    <AuthShell
+      compact
+      description="Choisissez un nouveau mot de passe."
+      title="Nouveau mot de passe"
+    >
       {done ? (
         <div className="auth-pending">
           <Feedback kind="success">Mot de passe modifié. Vous pouvez vous connecter.</Feedback>
@@ -855,7 +864,12 @@ export function ResetPasswordPage() {
             onChange={(event) => setConfirm(event.target.value)}
             value={confirm}
           />
-          {!token && <Feedback>Session de réinitialisation absente : <Link to="/mot-de-passe-oublie">demandez un code</Link>.</Feedback>}
+          {!token && (
+            <Feedback>
+              Session de réinitialisation absente :{' '}
+              <Link to="/mot-de-passe-oublie">demandez un code</Link>.
+            </Feedback>
+          )}
           {message && <Feedback>{message}</Feedback>}
           <Button className="auth-submit" disabled={!token} type="submit">
             Enregistrer

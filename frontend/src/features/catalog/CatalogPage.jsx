@@ -86,7 +86,9 @@ export function CatalogPage() {
     <>
       <AuthHeader
         onAuthClick={handleAuthClick}
+        onQueryChange={setQuery}
         onSearchSubmit={({ query: searchQuery }) => setQuery(searchQuery)}
+        query={query}
       />
       <main className="catalog-page">
         <section aria-labelledby="catalog-title" className="catalog-intro">

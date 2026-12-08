@@ -11,7 +11,11 @@ describe('welcome email templates', () => {
       { frontendUrl: 'https://latchoplala.example/' },
     );
 
-    expect(mail.subject).toBe('Bienvenue sur LaTchopLaLa !');
+    expect(mail.subject).toBe(
+      role === 'CLIENT'
+        ? 'Bienvenue sur LaTchopLaLa !'
+        : 'Votre compte est en cours de validation - LaTchopLaLa',
+    );
     expect(mail.text).toContain('Bonjour Awa');
     expect(mail.text).toContain(intro);
     expect(mail.text).toContain(feature);
@@ -26,6 +30,8 @@ describe('welcome email templates', () => {
   });
 
   it('tells partners that their account awaits validation', () => {
-    expect(buildWelcomeEmail({ name: 'Paul', role: 'COURIER' }).text).toContain('validation');
+    const mail = buildWelcomeEmail({ name: 'Paul', role: 'COURIER' });
+    expect(mail.text).toContain('Votre compte est en cours de validation.');
+    expect(mail.html).toContain('Votre compte est en cours de validation.');
   });
 });

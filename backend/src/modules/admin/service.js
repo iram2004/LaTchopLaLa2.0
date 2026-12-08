@@ -3,6 +3,7 @@
 // (Role, UserStatus, OrderStatus, PaymentStatus, DeliveryStatus, RestaurantStatus, PromoType)
 // et les constantes de ../../core/constants/. On ne modifie aucun autre module.
 import { prisma } from '../../core/prisma.js';
+import { env } from '../../config/env.js';
 import { badRequest, notFound, conflict } from '../../core/errors.js';
 import { ROLES } from '../../core/constants/roles.js';
 import { ORDER_STATUS, canTransition } from '../../core/constants/orderStatus.js';
@@ -12,6 +13,10 @@ import { getPaymentProvider } from '../payments/providers/index.js';
 import { notify } from '../notifications/service.js';
 import { syncOwnerRestaurants } from '../restaurants/publication.js';
 import * as orderEvents from '../notifications/orderEvents.js';
+
+// E-mail envoye au partenaire quand l'administration valide son compte (F-04).
+export const ACCOUNT_VALIDATED_MESSAGE =
+  'Félicitations, votre compte a été validé par l’administration';
 
 // Roles d'un "partenaire" (F-04) : restaurateur ou livreur.
 const PARTNER_ROLES = [ROLES.RESTAURATEUR, ROLES.COURIER];
@@ -100,9 +105,18 @@ export async function validatePartner(userId, actorId, { anyRole = false } = {})
   if (user.role === ROLES.RESTAURATEUR) await syncOwnerRestaurants(prisma, user.id);
   await notify(user.id, {
     type: 'ACCOUNT_VALIDATED',
-    content: 'Votre compte a ete valide. Vous pouvez maintenant vous connecter.',
+    content: ACCOUNT_VALIDATED_MESSAGE,
     email: user.email,
-    subject: 'LaTchopLaLa - compte valide',
+    subject: 'Félicitations, votre compte LaTchopLaLa a été validé',
+    emailText: [
+      `Bonjour ${user.name},`,
+      '',
+      `${ACCOUNT_VALIDATED_MESSAGE}.`,
+      'Vous pouvez maintenant vous connecter et accéder à votre espace :',
+      `${env.FRONTEND_URL.replace(/\/+$/, '')}/connexion`,
+      '',
+      'L’équipe LaTchopLaLa',
+    ].join('\n'),
   });
   return { ...sanitizeUser(updated), actorId };
 }

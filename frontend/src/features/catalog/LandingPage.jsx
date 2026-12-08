@@ -8,6 +8,7 @@ import { SectionHeading } from '../../shared/components/SectionHeading.jsx';
 import { useCart } from '../cart/CartContext.jsx';
 import { useAuth, roleDestinations } from '../../app/providers.jsx';
 import { toRestaurantCard, useRestaurants } from '../../shared/utils/restaurants.js';
+import { matchesRestaurant, normalizeText } from '../../shared/utils/search.js';
 
 const cities = ['Douala', 'Yaoundé'];
 
@@ -44,7 +45,6 @@ const categories = [
   },
 ];
 
-
 const deliveryZones = [
   {
     city: 'Douala',
@@ -63,7 +63,8 @@ const steps = [
     number: '01',
     icon: 'search',
     title: 'Trouvez votre envie',
-    description: 'Choisissez votre ville, explorez les cuisines et repérez les restaurants ouverts.',
+    description:
+      'Choisissez votre ville, explorez les cuisines et repérez les restaurants ouverts.',
   },
   {
     number: '02',
@@ -79,14 +80,6 @@ const steps = [
   },
 ];
 
-function normalizeText(value) {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
-}
-
 function Brand({ footer = false, href = '#accueil' }) {
   return (
     <a
@@ -94,13 +87,37 @@ function Brand({ footer = false, href = '#accueil' }) {
       className={`brand${footer ? ' brand--footer' : ''}`}
       href={href}
     >
-      <img
-        alt="LaTchop LÀ LÀ"
-        height="51"
-        src="/latchoplala-logo.jpeg"
-        width="162"
-      />
+      <img alt="LaTchop LÀ LÀ" height="51" src="/latchoplala-logo.jpeg" width="162" />
     </a>
+  );
+}
+
+// Barre de recherche de la navbar : un seul champ blanc arrondi, loupe grise, sans bouton.
+// Entree lance la recherche ; le filtrage en direct est gere par la page (state + .filter()).
+function NavbarSearch({ query, onQueryChange, onSubmit }) {
+  return (
+    <form
+      className="navbar-search group flex h-11 w-[clamp(210px,24vw,310px)] items-center gap-2.5 rounded-full border border-gray-200 bg-white px-4 shadow-sm transition-shadow duration-200 focus-within:border-gray-300 focus-within:shadow-[0_6px_20px_rgba(17,24,39,0.12)]"
+      onSubmit={onSubmit}
+      role="search"
+    >
+      <Icon className="shrink-0 text-gray-400" name="search" size={18} />
+      <label className="sr-only" htmlFor="navbar-search">
+        Rechercher un plat ou un restaurant
+      </label>
+      <input
+        autoComplete="off"
+        className="h-full w-full min-w-0 border-0 bg-transparent p-0 text-sm text-gray-800 outline-none placeholder:text-gray-400 focus:ring-0"
+        id="navbar-search"
+        onChange={(event) => onQueryChange(event.target.value)}
+        placeholder="Rechercher un plat, un restaurant..."
+        type="search"
+        value={query}
+      />
+      <button className="sr-only" type="submit">
+        Rechercher
+      </button>
+    </form>
   );
 }
 
@@ -148,13 +165,11 @@ function SearchForm({ city, onCityChange, query, onQueryChange, onSubmit, compac
 
 function Header({
   authPage = false,
-  city,
   cartCount = 0,
   cartOpen,
   menuOpen,
   onAuthClick,
   onCartClick,
-  onCityChange,
   onMenuClick,
   onQueryChange,
   onSearch,
@@ -185,14 +200,7 @@ function Header({
           ))}
         </nav>
         <div className="site-header__actions">
-          <SearchForm
-            city={city}
-            compact
-            onCityChange={onCityChange}
-            onQueryChange={onQueryChange}
-            onSubmit={onSearch}
-            query={query}
-          />
+          <NavbarSearch onQueryChange={onQueryChange} onSubmit={onSearch} query={query} />
           {user ? (
             <>
               <Button
@@ -243,9 +251,7 @@ function Header({
             </button>
             {cartOpen && (
               <div className="cart-popover" role="status">
-                <strong>
-                  {cartCount > 0 ? 'Votre panier est prêt' : 'Votre panier est vide'}
-                </strong>
+                <strong>{cartCount > 0 ? 'Votre panier est prêt' : 'Votre panier est vide'}</strong>
                 <p>
                   {cartCount > 0
                     ? `${cartCount} article${cartCount > 1 ? 's' : ''} dans votre panier.`
@@ -304,16 +310,23 @@ function Header({
   );
 }
 
+// query / onQueryChange (facultatifs) : la page hote filtre ses resultats en direct.
+// Sans onSearchSubmit, Entree ouvre le catalogue filtre (/restaurants?q=...).
 export function AuthHeader({
   onAuthClick,
   onSearchSubmit,
   selectedCity,
   onCitySelect,
+  query: controlledQuery,
+  onQueryChange,
 }) {
+  const navigate = useNavigate();
   const { itemCount } = useCart();
   const [localCity, setLocalCity] = useState(cities[0]);
   const city = selectedCity ?? localCity;
-  const [query, setQuery] = useState('');
+  const [localQuery, setLocalQuery] = useState('');
+  const query = controlledQuery ?? localQuery;
+  const setQuery = onQueryChange ?? setLocalQuery;
   const [menuOpen, setMenuOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
 
@@ -331,7 +344,8 @@ export function AuthHeader({
       onSearchSubmit({ city, query });
       return;
     }
-    window.location.assign('/#restaurants');
+    const q = query.trim();
+    navigate(q ? `/restaurants?q=${encodeURIComponent(q)}` : '/restaurants');
   }
 
   return (
@@ -375,8 +389,8 @@ function Hero({ city, onCityChange, onQueryChange, onSearch, query }) {
             <span>sans attendre.</span>
           </h1>
           <p className="hero__description">
-            Les belles saveurs de Douala et Yaoundé, à portée de commande.
-            Choisissez votre adresse et laissez-vous tenter.
+            Les belles saveurs de Douala et Yaoundé, à portée de commande. Choisissez votre adresse
+            et laissez-vous tenter.
           </p>
           <SearchForm
             city={city}
@@ -449,11 +463,7 @@ function DeliveryZones({ onCitySelect }) {
               <span key={neighborhood}>{neighborhood}</span>
             ))}
           </div>
-          <button
-            className="text-link"
-            onClick={() => onCitySelect(zone.city)}
-            type="button"
-          >
+          <button className="text-link" onClick={() => onCitySelect(zone.city)} type="button">
             Explorer {zone.city} <Icon name="arrowRight" size={17} />
           </button>
         </article>
@@ -494,8 +504,8 @@ function AppPromo() {
             <span>avec vous.</span>
           </h2>
           <p>
-            Une expérience pensée pour le mobile, du choix du plat au suivi de la
-            livraison. Les applications natives arrivent bientôt.
+            Une expérience pensée pour le mobile, du choix du plat au suivi de la livraison. Les
+            applications natives arrivent bientôt.
           </p>
           <div className="app-promo__stores">
             <InstallAppButton />
@@ -557,8 +567,8 @@ export function Footer() {
         <div className="site-footer__brand">
           <Brand footer href="/#accueil" />
           <p>
-            Les saveurs d’ici, livrées avec le sourire. LaTchopLaLa rapproche
-            clients, restaurants et livreurs au Cameroun.
+            Les saveurs d’ici, livrées avec le sourire. LaTchopLaLa rapproche clients, restaurants
+            et livreurs au Cameroun.
           </p>
           <div className="site-footer__social">
             <span className="site-footer__social-note">Nos réseaux arrivent bientôt</span>
@@ -624,9 +634,12 @@ export function LandingPage() {
       const searchableContent = normalizeText(
         [restaurant.name, restaurant.city, restaurant.category, ...restaurant.tags].join(' '),
       );
+      // Recherche : nom du restaurant OU nom d'un de ses plats (ou ville / cuisine).
       return (
         (!normalizedCategory || searchableContent.includes(normalizedCategory.slice(0, 6))) &&
-        (!normalizedQuery || searchableContent.includes(normalizedQuery))
+        (!normalizedQuery ||
+          searchableContent.includes(normalizedQuery) ||
+          matchesRestaurant(restaurant, query))
       );
     });
   }, [apiRestaurants, query, selectedCategory]);
@@ -683,7 +696,11 @@ export function LandingPage() {
           query={query}
         />
 
-        <section aria-labelledby="cuisines-title" className="section page-container" id="categories">
+        <section
+          aria-labelledby="cuisines-title"
+          className="section page-container"
+          id="categories"
+        >
           <SectionHeading
             id="cuisines-title"
             description="Des recettes locales aux envies du moment, trouvez votre prochaine bouchée."
@@ -726,9 +743,7 @@ export function LandingPage() {
             />
             <div className="restaurant-toolbar">
               <p>
-                {selectedCategory
-                  ? `Cuisine : ${selectedCategory}`
-                  : `Une sélection pour ${city}`}
+                {selectedCategory ? `Cuisine : ${selectedCategory}` : `Une sélection pour ${city}`}
               </p>
               {(selectedCategory || query) && (
                 <button
@@ -779,8 +794,8 @@ export function LandingPage() {
               </div>
             )}
             <p className="section-footnote">
-              Restaurants, notes, prix, frais et délais présentés à titre illustratif.
-              Les frais et la disponibilité varient selon le quartier.
+              Restaurants, notes, prix, frais et délais présentés à titre illustratif. Les frais et
+              la disponibilité varient selon le quartier.
             </p>
           </div>
         </section>

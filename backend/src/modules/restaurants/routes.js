@@ -32,6 +32,7 @@ router.get(
 router.post(
   '/restaurants',
   ...owner,
+  uploadImage.single('photo'), // multipart facultatif : JSON avec URL "photo" reste accepte
   validate({ body: createRestaurantSchema }),
   controller.createRestaurant,
 );

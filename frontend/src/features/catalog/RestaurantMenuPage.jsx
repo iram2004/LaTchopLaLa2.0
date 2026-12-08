@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AuthHeader, Footer } from './LandingPage.jsx';
+import { DishImage } from '../../shared/components/DishImage.jsx';
+import { matchesDish, normalizeText } from '../../shared/utils/search.js';
 import { useCart } from '../cart/CartContext.jsx';
 import { useAuth } from '../../app/providers.jsx';
 import { api, formatDateTime, formatXaf } from '../../shared/api/client.js';
@@ -167,6 +169,7 @@ export function RestaurantMenuPage() {
   const [reviews, setReviews] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -195,6 +198,21 @@ export function RestaurantMenuPage() {
     () => (menu?.categories ?? []).filter((category) => category.dishes.length > 0),
     [menu],
   );
+  // Recherche de la navbar (state + .filter()) : plats dont le nom correspond ;
+  // si le nom du restaurant correspond, toute la carte reste affichee.
+  const searching = normalizeText(query).length > 0;
+  const visibleCategories = useMemo(
+    () =>
+      categories
+        .map((category) => ({
+          ...category,
+          dishes: category.dishes.filter((dish) =>
+            matchesDish(dish, query, menu?.restaurant?.name),
+          ),
+        }))
+        .filter((category) => category.dishes.length > 0),
+    [categories, query, menu],
+  );
 
   function handleAuthClick(intent) {
     navigate(intent === 'signup' ? '/inscription' : '/connexion');
@@ -213,7 +231,12 @@ export function RestaurantMenuPage() {
 
   return (
     <>
-      <AuthHeader onAuthClick={handleAuthClick} />
+      <AuthHeader
+        onAuthClick={handleAuthClick}
+        onQueryChange={setQuery}
+        onSearchSubmit={({ query: searchQuery }) => setQuery(searchQuery)}
+        query={query}
+      />
       <main className="restaurant-detail-page">
         <div className="page-container restaurant-detail__container">
           <nav aria-label="Fil d’Ariane" className="restaurant-breadcrumb">
@@ -304,9 +327,9 @@ export function RestaurantMenuPage() {
                     <p className="restaurant-detail__eyebrow">À découvrir</p>
                     <h2 id="restaurant-menu-title">La carte</h2>
                   </div>
-                  {categories.length > 1 && (
+                  {visibleCategories.length > 1 && (
                     <nav aria-label="Catégories du menu" className="restaurant-menu__nav">
-                      {categories.map((category) => (
+                      {visibleCategories.map((category) => (
                         <a href={`#menu-${category.id}`} key={category.id}>
                           {category.name}
                         </a>
@@ -315,8 +338,13 @@ export function RestaurantMenuPage() {
                   )}
                 </div>
 
+                {searching && visibleCategories.length === 0 && (
+                  <p className="restaurant-feedback" role="status">
+                    Aucun plat ne correspond à « {query.trim()} ».
+                  </p>
+                )}
                 {categories.length > 0 ? (
-                  categories.map((category) => (
+                  visibleCategories.map((category) => (
                     <section
                       aria-labelledby={`menu-title-${category.id}`}
                       className="restaurant-menu__category"
@@ -330,14 +358,7 @@ export function RestaurantMenuPage() {
                             className={`menu-dish${dish.available ? '' : ' menu-dish--unavailable'}`}
                             key={dish.id}
                           >
-                            {dish.photo && (
-                              <img
-                                alt=""
-                                className="menu-dish__photo"
-                                loading="lazy"
-                                src={dish.photo}
-                              />
-                            )}
+                            <DishImage className="menu-dish__photo" src={dish.photo} />
                             <div className="menu-dish__copy">
                               <h4>{dish.name}</h4>
                               {dish.description && <p>{dish.description}</p>}

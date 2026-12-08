@@ -9,7 +9,7 @@ import { logger } from '../../core/logger.js';
 import { prisma } from '../../core/prisma.js';
 import { createMailTransport } from '../notifications/mailer.js';
 import { notifyAdmins } from '../notifications/service.js';
-import { buildWelcomeEmail } from '../notifications/templates/welcome.js';
+import { PARTNER_PENDING_MESSAGE, buildWelcomeEmail } from '../notifications/templates/welcome.js';
 
 const AUTH_FAILURE_MESSAGE = 'Identifiants invalides';
 const MAX_FAILED_LOGINS = 5;
@@ -166,7 +166,9 @@ export function createAuthService({
       });
       return {
         ...result,
-        message: 'Compte cree : il sera actif apres validation par un administrateur',
+        // Feedback affiche tel quel par le frontend.
+        pendingValidation: true,
+        message: `${PARTNER_PENDING_MESSAGE}. Vous recevrez un e-mail.`,
       };
     },
 

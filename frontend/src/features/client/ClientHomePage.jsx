@@ -8,13 +8,14 @@ import { Icon } from '../../shared/components/Icon.jsx';
 import { RestaurantCard } from '../../shared/components/RestaurantCard.jsx';
 import { FINAL_FAILURE_STATUSES, ORDER_STATUS_LABELS } from '../../shared/constants/orderStatus.js';
 import { toRestaurantCard, useRestaurants } from '../../shared/utils/restaurants.js';
+import { filterRestaurants, matchesDish } from '../../shared/utils/search.js';
 import { useCart } from '../cart/CartContext.jsx';
 import { AuthHeader, Footer } from '../catalog/LandingPage.jsx';
 
 const SECTION_SIZE = 4;
 const FINISHED = ['DELIVERED', ...FINAL_FAILURE_STATUSES];
 
-function RestaurantSection({ id, title, subtitle, state }) {
+function RestaurantSection({ id, title, subtitle, state, emptyText }) {
   const cards = useMemo(() => state.items.map(toRestaurantCard), [state.items]);
   return (
     <section aria-labelledby={id} className="client-home__section">
@@ -30,7 +31,9 @@ function RestaurantSection({ id, title, subtitle, state }) {
       {state.loading && <p className="client-home__muted">Chargement…</p>}
       {state.error && <p className="client-home__muted">{state.error}</p>}
       {!state.loading && !state.error && cards.length === 0 && (
-        <p className="client-home__muted">Aucun restaurant ouvert pour le moment.</p>
+        <p className="client-home__muted">
+          {emptyText ?? 'Aucun restaurant ouvert pour le moment.'}
+        </p>
       )}
       <div className="restaurant-grid">
         {cards.map((restaurant) => (
@@ -55,19 +58,21 @@ function useAvailableDishes(restaurants) {
   useEffect(() => {
     if (!ids) return undefined;
     let cancelled = false;
-    Promise.all(
-      ids.split(',').map((id) => api(`/restaurants/${id}/menu`).catch(() => null)),
-    ).then((menus) => {
-      if (cancelled) return;
-      const list = menus.filter(Boolean).flatMap((menu) =>
-        menu.categories.flatMap((category) =>
-          category.dishes
-            .filter((dish) => dish.available)
-            .map((dish) => ({ ...dish, restaurant: menu.restaurant, category: category.name })),
-        ),
-      );
-      setDishes(list.slice(0, 8));
-    });
+    Promise.all(ids.split(',').map((id) => api(`/restaurants/${id}/menu`).catch(() => null))).then(
+      (menus) => {
+        if (cancelled) return;
+        const list = menus
+          .filter(Boolean)
+          .flatMap((menu) =>
+            menu.categories.flatMap((category) =>
+              category.dishes
+                .filter((dish) => dish.available)
+                .map((dish) => ({ ...dish, restaurant: menu.restaurant, category: category.name })),
+            ),
+          );
+        setDishes(list);
+      },
+    );
     return () => {
       cancelled = true;
     };
@@ -100,7 +105,19 @@ export function ClientHomePage() {
   const popular = useRestaurants({ sort: 'popular', size: SECTION_SIZE });
   const topRated = useRestaurants({ sort: 'top_rated', size: SECTION_SIZE });
   const all = useRestaurants({ size: 50 });
-  const dishes = useAvailableDishes(recommended.items);
+  // Plats des restaurants charges (12 au plus) : base de la recherche par nom de plat.
+  const dishes = useAvailableDishes(all.items.slice(0, 12));
+  const searching = query.trim().length > 0;
+  // Recherche en direct (state + .filter()) : nom du restaurant OU nom d'un de ses plats.
+  const matchingRestaurants = useMemo(
+    () => ({ ...all, items: filterRestaurants(all.items, query) }),
+    [all, query],
+  );
+  const matchingDishes = useMemo(
+    () => dishes.filter((dish) => matchesDish(dish, query, dish.restaurant.name)),
+    [dishes, query],
+  );
+  const shownDishes = searching ? matchingDishes : dishes.slice(0, 8);
   const activeOrder = useActiveOrder();
   const firstName = user?.name?.split(' ')[0] ?? '';
 
@@ -133,7 +150,9 @@ export function ClientHomePage() {
     <div className="site-shell">
       <AuthHeader
         onAuthClick={() => navigate('/connexion')}
+        onQueryChange={setQuery}
         onSearchSubmit={({ query: q }) => navigate(`/restaurants?q=${encodeURIComponent(q)}`)}
+        query={query}
       />
       <main className="client-home page-container">
         <section className="client-home__welcome" aria-labelledby="client-welcome">
@@ -150,7 +169,7 @@ export function ClientHomePage() {
               autoComplete="off"
               id="client-search"
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Rechercher un restaurant ou un plat"
+              placeholder="Rechercher un plat, un restaurant..."
               type="search"
               value={query}
             />
@@ -182,30 +201,42 @@ export function ClientHomePage() {
           </section>
         )}
 
-        <RestaurantSection
-          id="client-recommended"
-          state={recommended}
-          subtitle="Le meilleur équilibre entre notes des clients et commandes."
-          title="Recommandés pour vous"
-        />
-        <RestaurantSection
-          id="client-popular"
-          state={popular}
-          subtitle="Les restaurants les plus commandés."
-          title="Les plus populaires"
-        />
-        <RestaurantSection
-          id="client-top-rated"
-          state={topRated}
-          subtitle="Les mieux notés par les clients (note pondérée par le nombre d’avis)."
-          title="Les mieux notés"
-        />
+        {searching ? (
+          <RestaurantSection
+            emptyText={`Aucun restaurant ne correspond à « ${query.trim()} ».`}
+            id="client-search-results"
+            state={matchingRestaurants}
+            subtitle="Restaurants dont le nom ou un plat correspond à votre recherche."
+            title="Résultats de recherche"
+          />
+        ) : (
+          <>
+            <RestaurantSection
+              id="client-recommended"
+              state={recommended}
+              subtitle="Le meilleur équilibre entre notes des clients et commandes."
+              title="Recommandés pour vous"
+            />
+            <RestaurantSection
+              id="client-popular"
+              state={popular}
+              subtitle="Les restaurants les plus commandés."
+              title="Les plus populaires"
+            />
+            <RestaurantSection
+              id="client-top-rated"
+              state={topRated}
+              subtitle="Les mieux notés par les clients (note pondérée par le nombre d’avis)."
+              title="Les mieux notés"
+            />
+          </>
+        )}
 
-        {dishes.length > 0 && (
+        {shownDishes.length > 0 && (
           <section aria-labelledby="client-dishes" className="client-home__section">
-            <h2 id="client-dishes">Plats disponibles</h2>
+            <h2 id="client-dishes">{searching ? 'Plats correspondants' : 'Plats disponibles'}</h2>
             <div className="client-home__dishes">
-              {dishes.map((dish) => (
+              {shownDishes.map((dish) => (
                 <Link
                   className="client-home__dish"
                   key={dish.id}

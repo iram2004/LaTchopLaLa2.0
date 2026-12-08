@@ -1,4 +1,5 @@
 // Controleurs HTTP du module "restaurants". Pas de logique metier ici.
+import { unlink } from 'node:fs/promises';
 import { badRequest } from '../../core/errors.js';
 import restaurantsService from './service.js';
 
@@ -19,10 +20,21 @@ export const listOwnedRestaurants = handle((req) =>
   restaurantsService.listOwnedRestaurants(req.user.id),
 );
 
-export const createRestaurant = handle(
-  (req) => restaurantsService.createRestaurant(req.user.id, req.body),
-  201,
-);
+// Image obligatoire : fichier "photo" (Multer) ou URL "photo" dans le corps JSON.
+export async function createRestaurant(req, res, next) {
+  const photo = req.file ? `/uploads/${req.file.filename}` : req.body.photo;
+  try {
+    const restaurant = await restaurantsService.createRestaurant(req.user.id, {
+      ...req.body,
+      photo,
+    });
+    return res.status(201).json(restaurant);
+  } catch (error) {
+    // Pas de fichier orphelin si la creation echoue.
+    if (req.file) await unlink(req.file.path).catch(() => {});
+    return next(error);
+  }
+}
 
 export const getOwnedRestaurant = handle((req) =>
   restaurantsService.getOwnedRestaurant(req.user.id, req.params.id),

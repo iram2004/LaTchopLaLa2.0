@@ -2,6 +2,9 @@
 // Texte brut + HTML simple : lisible par tous les clients de messagerie.
 
 const PLATFORM = 'LaTchopLaLa';
+// Restaurateurs et livreurs : compte inactif jusqu'a validation par l'administration (F-04).
+export const PARTNER_PENDING_MESSAGE = 'Votre compte est en cours de validation';
+const PARTNER_ROLES = ['RESTAURATEUR', 'COURIER'];
 
 const ROLE_CONTENT = {
   CLIENT: {
@@ -52,7 +55,11 @@ const escapeHtml = (value) =>
  */
 export function buildWelcomeEmail(user, { frontendUrl = '' } = {}) {
   const content = ROLE_CONTENT[user.role] ?? ROLE_CONTENT.CLIENT;
-  const subject = `Bienvenue sur ${PLATFORM} !`;
+  const isPartner = PARTNER_ROLES.includes(user.role);
+  // Partenaires : le sujet annonce d'abord la validation en attente.
+  const subject = isPartner
+    ? `${PARTNER_PENDING_MESSAGE} - ${PLATFORM}`
+    : `Bienvenue sur ${PLATFORM} !`;
   const link = frontendUrl ? `${frontendUrl.replace(/\/+$/, '')}/connexion` : '';
   const presentation = `${PLATFORM} met en relation les gourmands, les restaurants et les livreurs de Douala et Yaoundé : le bon goût, sans attendre.`;
 
@@ -60,6 +67,7 @@ export function buildWelcomeEmail(user, { frontendUrl = '' } = {}) {
     `Bonjour ${user.name},`,
     '',
     `Bienvenue sur ${PLATFORM} !`,
+    ...(isPartner ? [`${PARTNER_PENDING_MESSAGE}.`] : []),
     presentation,
     '',
     content.intro,
@@ -76,6 +84,7 @@ export function buildWelcomeEmail(user, { frontendUrl = '' } = {}) {
 <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;padding:28px">
 <h1 style="margin:0 0 8px;color:#287c2d;font-size:22px">Bienvenue sur ${PLATFORM} !</h1>
 <p>Bonjour ${escapeHtml(user.name)},</p>
+${isPartner ? `<p style="padding:12px 16px;border-radius:8px;background:#fff7e6;color:#8a5a00;font-weight:bold">${PARTNER_PENDING_MESSAGE}.</p>` : ''}
 <p>${escapeHtml(presentation)}</p>
 <p><strong>${escapeHtml(content.intro)}</strong></p>
 <p>Depuis votre espace, vous pourrez :</p>
