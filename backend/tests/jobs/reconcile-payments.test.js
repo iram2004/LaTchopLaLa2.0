@@ -69,7 +69,7 @@ test('provider SUCCEEDED -> payment SUCCEEDED + order PAID + history', async () 
   expect(result.reconciled).toBe(1);
 });
 
-test('provider FAILED -> payment FAILED + order PAYMENT_FAILED', async () => {
+test('provider FAILED -> payment FAILED, order stays PENDING_PAYMENT', async () => {
   prismaMock.payment.findMany.mockResolvedValue([payment]);
   prismaMock.payment.updateMany.mockResolvedValue({ count: 1 });
   prismaMock.order.findUnique.mockResolvedValue(order);
@@ -81,9 +81,7 @@ test('provider FAILED -> payment FAILED + order PAYMENT_FAILED', async () => {
   expect(prismaMock.payment.updateMany).toHaveBeenCalledWith(
     expect.objectContaining({ data: expect.objectContaining({ status: PAYMENT_STATUS.FAILED }) }),
   );
-  expect(prismaMock.order.updateMany).toHaveBeenCalledWith(
-    expect.objectContaining({ data: { status: ORDER_STATUS.PAYMENT_FAILED } }),
-  );
+  expect(prismaMock.order.updateMany).not.toHaveBeenCalled();
 });
 
 test('provider PENDING -> no change', async () => {

@@ -1,5 +1,6 @@
 import { sendWorkbook } from '../../core/excel.js';
 import * as service from './service.js';
+import * as mobileMoney from './mobileMoney.service.js';
 import { getSettings, updateSettings } from './settings.js';
 
 export async function initiatePayment(req, res, next) {
@@ -33,6 +34,23 @@ const handle =
   };
 
 export const confirmMockPayment = handle((req) => service.confirmMockPayment(req.body, req.user));
+export const createMobileMoneyPayment = handle(
+  (req) => mobileMoney.createMobileMoneyPayment(req.user, req.body),
+  201,
+);
+export const getMobileMoneyPayment = handle((req) =>
+  mobileMoney.getMobileMoneyPayment(req.params.id, req.user),
+);
+export const getMobileMoneyPaymentStatus = handle((req) =>
+  mobileMoney.getMobileMoneyPaymentStatus(req.params.id, req.user),
+);
+export const confirmMobileMoneyPayment = handle((req) =>
+  mobileMoney.confirmMobileMoneyPayment(req.params.id, req.user),
+);
+export const cancelMobileMoneyPayment = handle((req) =>
+  mobileMoney.cancelMobileMoneyPayment(req.params.id, req.user),
+);
+export const paymentConfig = handle(() => mobileMoney.paymentConfig());
 export const listPayments = handle((req) => service.listPayments(req.user, req.query));
 export const getDues = handle((req) => service.getDues(req.user, req.query));
 export const readSettings = handle(() => getSettings());

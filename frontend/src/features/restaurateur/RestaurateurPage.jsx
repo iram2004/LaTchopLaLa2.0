@@ -408,7 +408,7 @@ export function RestaurateurPage() {
           body: restaurantPayload(restaurantForm),
         });
         setRestaurantId(created.id);
-        showFeedback('Restaurant créé : il sera visible après validation par l’administrateur.');
+        showFeedback('Restaurant créé : ajoutez au moins un plat disponible pour le publier automatiquement.');
       }
       await loadRestaurants();
     } catch (error) {
@@ -486,6 +486,7 @@ export function RestaurateurPage() {
       showFeedback(`Le plat « ${body.name} » a été enregistré.`);
       setDishForm(null);
       await loadMenu();
+      await loadRestaurants();
     } catch (error) {
       fail(error);
     }
@@ -495,6 +496,7 @@ export function RestaurateurPage() {
     try {
       await api(`/dishes/${dish.id}`, { method: 'PATCH', body });
       await loadMenu();
+      await loadRestaurants();
       showFeedback(message);
     } catch (error) {
       fail(error);
@@ -507,11 +509,13 @@ export function RestaurateurPage() {
       if (dialog.kind === 'deleteDish') {
         await api(`/dishes/${dialog.dish.id}`, { method: 'DELETE' });
         await loadMenu();
+        await loadRestaurants();
         showFeedback(`Le plat « ${dialog.dish.name} » a été supprimé.`);
       }
       if (dialog.kind === 'deleteCategory') {
         await api(`/categories/${dialog.category.id}`, { method: 'DELETE' });
         await loadMenu();
+        await loadRestaurants();
         showFeedback(`La catégorie « ${dialog.category.name} » a été supprimée.`);
       }
     } catch (error) {
@@ -617,7 +621,7 @@ export function RestaurateurPage() {
             <strong>{restaurant?.name ?? 'Votre restaurant'}</strong>
             <span>
               {restaurant?.status === 'PENDING'
-                ? 'En attente de validation par l’administrateur'
+                ? 'Non publié : ajoutez au moins un plat disponible (compte validé requis)'
                 : restaurant?.status === 'SUSPENDED'
                   ? 'Restaurant suspendu'
                   : 'Votre espace restaurateur'}
@@ -670,7 +674,7 @@ export function RestaurateurPage() {
           {!restaurant && section !== 'restaurant' && (
             <div className="restaurant-empty">
               <h2>Aucun restaurant pour le moment</h2>
-              <p>Créez votre restaurant : il sera visible des clients après validation.</p>
+              <p>Créez votre restaurant : il est publié automatiquement dès qu’un plat est disponible.</p>
               <Button onClick={() => setSection('restaurant')}>Créer mon restaurant</Button>
             </div>
           )}

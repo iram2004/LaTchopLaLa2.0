@@ -164,27 +164,22 @@ describe('processWebhook', () => {
     expect(result.alreadyProcessed).toBe(false);
   });
 
-  test('echec : Paiement FAILED + Commande PAYMENT_FAILED', async () => {
+  test('echec : Paiement FAILED, la commande reste payable (PENDING_PAYMENT)', async () => {
     const failedEvent = { ...event, status: 'FAILED' };
     providerMock.parseWebhook.mockReturnValue(failedEvent);
     prismaMock.payment.findUnique
       .mockResolvedValueOnce(payment)
       .mockResolvedValueOnce({ ...payment, status: PAYMENT_STATUS.FAILED });
-    prismaMock.order.findUnique
-      .mockResolvedValueOnce(order)
-      .mockResolvedValueOnce({ ...order, status: ORDER_STATUS.PAYMENT_FAILED });
+    prismaMock.order.findUnique.mockResolvedValueOnce(order);
     prismaMock.payment.updateMany.mockResolvedValue({ count: 1 });
-    prismaMock.order.updateMany.mockResolvedValue({ count: 1 });
-    prismaMock.orderStatusHistory.create.mockResolvedValue({});
 
     await processWebhook(Buffer.from(JSON.stringify(failedEvent)), {});
 
     expect(prismaMock.payment.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ status: PAYMENT_STATUS.FAILED }) }),
     );
-    expect(prismaMock.order.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { status: ORDER_STATUS.PAYMENT_FAILED } }),
-    );
+    expect(prismaMock.order.updateMany).not.toHaveBeenCalled();
+    expect(eventsMock.orderPaymentFailed).toHaveBeenCalledWith(order.id);
   });
 
   test('idempotence : une notification deja traitee n a aucun effet', async () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../shared/api/client.js';
 import { roleDestinations, useAuth } from '../../app/providers.jsx';
@@ -671,39 +671,135 @@ export function PartnerRegisterPage({ role }) {
 }
 
 // F-03 : demande de lien de reinitialisation (valable 1 h, usage unique).
+// F-03 : mot de passe oublie en 3 etapes : e-mail -> code a 6 chiffres -> nouveau mot de passe.
+// Le code (15 min, 5 essais) est verifie cote serveur ; le mot de passe n'est jamais envoye par e-mail.
+const RESEND_DELAY_S = 60;
+
 export function ForgotPasswordPage() {
+  const navigate = useNavigate();
+  const [step, setStep] = useState('email');
   const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
   const [message, setMessage] = useState('');
   const [kind, setKind] = useState('success');
+  const [cooldown, setCooldown] = useState(0);
+  const [busy, setBusy] = useState(false);
 
-  async function handleSubmit(event) {
-    event.preventDefault();
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  async function sendCode(event) {
+    event?.preventDefault();
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      setKind('error');
+      setMessage('Saisissez une adresse e-mail valide.');
+      return;
+    }
+    setBusy(true);
     try {
       await api('/auth/forgot-password', { method: 'POST', body: { email: email.trim() } });
       setKind('success');
-      setMessage('Si un compte existe pour cette adresse, un lien valable 1 heure vient d’être envoyé.');
+      setMessage(
+        'Si un compte existe pour cette adresse, un code à 6 chiffres valable 15 minutes vient d’être envoyé.',
+      );
+      setStep('code');
+      setCooldown(RESEND_DELAY_S);
     } catch (error) {
       setKind('error');
       setMessage(getAuthError(error, 'Demande impossible.', 'forgot'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verifyCode(event) {
+    event.preventDefault();
+    if (!/^\d{6}$/.test(code.trim())) {
+      setKind('error');
+      setMessage('Le code contient 6 chiffres.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { resetToken } = await api('/auth/forgot-password/verify', {
+        method: 'POST',
+        body: { email: email.trim(), code: code.trim() },
+      });
+      // Le jeton a usage unique passe par l'etat de navigation (pas dans l'URL ni l'historique).
+      navigate('/reset-password', { state: { token: resetToken } });
+    } catch (error) {
+      setKind('error');
+      setMessage(getAuthError(error, 'Code invalide ou expiré.', 'verify'));
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
-    <AuthShell compact description="Recevez un lien pour choisir un nouveau mot de passe." title="Mot de passe oublié">
-      <form className="auth-form" noValidate onSubmit={handleSubmit}>
-        <FormField
-          autoComplete="email"
-          id="forgot-email"
-          label="Adresse e-mail"
-          onChange={(event) => setEmail(event.target.value)}
-          type="email"
-          value={email}
-        />
-        {message && <Feedback kind={kind}>{message}</Feedback>}
-        <Button className="auth-submit" type="submit">
-          Envoyer le lien
-        </Button>
-      </form>
+    <AuthShell
+      compact
+      description={
+        step === 'email'
+          ? 'Recevez un code de vérification par e-mail.'
+          : `Saisissez le code envoyé à ${email.trim()}.`
+      }
+      title="Mot de passe oublié"
+    >
+      {step === 'email' ? (
+        <form className="auth-form" noValidate onSubmit={sendCode}>
+          <FormField
+            autoComplete="email"
+            id="forgot-email"
+            label="Adresse e-mail"
+            onChange={(event) => setEmail(event.target.value)}
+            type="email"
+            value={email}
+          />
+          {message && <Feedback kind={kind}>{message}</Feedback>}
+          <Button className="auth-submit" disabled={busy} type="submit">
+            Recevoir un code
+          </Button>
+        </form>
+      ) : (
+        <form className="auth-form" noValidate onSubmit={verifyCode}>
+          <FormField
+            autoComplete="one-time-code"
+            hint="Valable 15 minutes, 5 essais maximum."
+            id="forgot-code"
+            inputMode="numeric"
+            label="Code de vérification"
+            onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+            placeholder="000000"
+            value={code}
+          />
+          {message && <Feedback kind={kind}>{message}</Feedback>}
+          <Button className="auth-submit" disabled={busy} type="submit">
+            Vérifier le code
+          </Button>
+          <button
+            className="auth-link-button"
+            disabled={cooldown > 0 || busy}
+            onClick={() => sendCode()}
+            type="button"
+          >
+            {cooldown > 0 ? `Renvoyer le code (${cooldown} s)` : 'Renvoyer le code'}
+          </button>
+          <button
+            className="auth-link-button"
+            onClick={() => {
+              setStep('email');
+              setCode('');
+              setMessage('');
+            }}
+            type="button"
+          >
+            Changer d’adresse e-mail
+          </button>
+        </form>
+      )}
       <p className="auth-card__switch">
         <Link to="/connexion">Retour à la connexion</Link>
       </p>
@@ -713,7 +809,9 @@ export function ForgotPasswordPage() {
 
 export function ResetPasswordPage() {
   const [params] = useSearchParams();
-  const token = params.get('token') ?? '';
+  const location = useLocation();
+  // Jeton issu de la verification du code (etat de navigation) ou de l'ancien lien e-mail.
+  const token = location.state?.token ?? params.get('token') ?? '';
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [message, setMessage] = useState('');
@@ -757,7 +855,7 @@ export function ResetPasswordPage() {
             onChange={(event) => setConfirm(event.target.value)}
             value={confirm}
           />
-          {!token && <Feedback>Lien incomplet : ouvrez le lien reçu par e-mail.</Feedback>}
+          {!token && <Feedback>Session de réinitialisation absente : <Link to="/mot-de-passe-oublie">demandez un code</Link>.</Feedback>}
           {message && <Feedback>{message}</Feedback>}
           <Button className="auth-submit" disabled={!token} type="submit">
             Enregistrer

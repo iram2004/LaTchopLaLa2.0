@@ -30,6 +30,8 @@ export function toRestaurantCard(restaurant) {
     tags: [restaurant.cuisine].filter(Boolean),
     rating: formatRating(restaurant.avgRating),
     ratingValue: Number(restaurant.avgRating ?? 0),
+    ratingCount: restaurant.ratingCount ?? 0,
+    orderCount: restaurant.orderCount ?? 0,
     eta: restaurant.estimatedMins ? `${restaurant.estimatedMins} min` : 'Délai à confirmer',
     etaMaxMins: restaurant.estimatedMins ?? 0,
     deliveryFee: `Livraison ${formatXaf(restaurant.deliveryFee)}`,

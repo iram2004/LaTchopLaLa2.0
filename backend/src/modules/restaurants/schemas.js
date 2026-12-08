@@ -13,6 +13,8 @@ export const restaurantListQuerySchema = z
     maxPrice: z.coerce.number().int().min(0).optional(),
     // F-11 : filtre d'ouverture optionnel (true par defaut, all = ouverts et fermes)
     open: z.enum(['true', 'false', 'all']).optional(),
+    // Classement : name (defaut), popular (commandes), top_rated (note bayesienne), recommended
+    sort: z.enum(['name', 'popular', 'top_rated', 'recommended']).optional(),
   })
   .refine(
     ({ minPrice, maxPrice }) =>

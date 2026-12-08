@@ -5,6 +5,7 @@ export const PAYMENT_STATUS = Object.freeze({
   SUCCEEDED: 'SUCCEEDED',
   FAILED: 'FAILED',
   EXPIRED: 'EXPIRED',
+  CANCELLED: 'CANCELLED', // annule par le client avant validation (simulateur Mobile Money)
   PARTIALLY_REFUNDED: 'PARTIALLY_REFUNDED',
   REFUNDED: 'REFUNDED',
 });

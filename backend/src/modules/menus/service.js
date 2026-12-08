@@ -2,6 +2,7 @@
 // Controle d'acces par role ET par proprietaire : un restaurateur ne gere que ses restaurants.
 import { prisma } from '../../core/prisma.js';
 import { badRequest, conflict, forbidden, notFound } from '../../core/errors.js';
+import { syncRestaurantPublication } from '../restaurants/publication.js';
 
 const isFkError = (error) => error?.code === 'P2003';
 
@@ -80,7 +81,7 @@ export function createMenusService({ database = prisma } = {}) {
     },
 
     async deleteCategory(categoryId, user) {
-      await loadCategory(categoryId, user);
+      const category = await loadCategory(categoryId, user);
       try {
         await database.$transaction(async (tx) => {
           await tx.cartItem.deleteMany({ where: { dish: { categoryId } } });
@@ -92,6 +93,7 @@ export function createMenusService({ database = prisma } = {}) {
         }
         throw error;
       }
+      await syncRestaurantPublication(database, category.restaurantId);
       return { id: categoryId, deleted: true };
     },
 
@@ -102,7 +104,10 @@ export function createMenusService({ database = prisma } = {}) {
       if (!category || category.restaurantId !== restaurantId) {
         throw badRequest('La categorie n appartient pas a ce restaurant');
       }
-      return database.dish.create({ data: input, include: { options: true } });
+      const created = await database.dish.create({ data: input, include: { options: true } });
+      // Premier plat disponible : le restaurant est publie automatiquement.
+      await syncRestaurantPublication(database, restaurantId);
+      return created;
     },
 
     async updateDish(dishId, user, input) {
@@ -114,11 +119,13 @@ export function createMenusService({ database = prisma } = {}) {
         }
       }
       // Les prix des commandes existantes sont figes dans OrderItem : aucune repercussion.
-      return database.dish.update({
+      const updated = await database.dish.update({
         where: { id: dishId },
         data: input,
         include: { options: true },
       });
+      await syncRestaurantPublication(database, dish.category.restaurantId);
+      return updated;
     },
 
     async setDishPhoto(dishId, user, filename) {
@@ -138,7 +145,7 @@ export function createMenusService({ database = prisma } = {}) {
 
     // Un plat deja commande ne peut pas etre supprime (historique) : il faut le masquer.
     async deleteDish(dishId, user) {
-      await loadDish(dishId, user);
+      const dish = await loadDish(dishId, user);
       const ordered = await database.orderItem.count({ where: { dishId } });
       if (ordered > 0) {
         throw conflict('Ce plat figure dans des commandes : masquez-le au lieu de le supprimer');
@@ -147,6 +154,7 @@ export function createMenusService({ database = prisma } = {}) {
         database.cartItem.deleteMany({ where: { dishId } }),
         database.dish.delete({ where: { id: dishId } }),
       ]);
+      await syncRestaurantPublication(database, dish.category.restaurantId);
       return { id: dishId, deleted: true };
     },
 

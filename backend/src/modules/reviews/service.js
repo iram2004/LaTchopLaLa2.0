@@ -1,9 +1,12 @@
 // Logique metier du module "reviews" : un avis (1 a 5) par commande livree, moyenne recalculee (F-51).
 import { prisma } from '../../core/prisma.js';
 import { ORDER_STATUS } from '../../core/constants/orderStatus.js';
-import { conflict, forbidden, notFound } from '../../core/errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../../core/errors.js';
 import { pageArgs, paginated } from '../../core/pagination.js';
 import { notify } from '../notifications/service.js';
+
+// Un avis peut etre modifie par son auteur pendant 7 jours (pas de nouvel avis : un par commande).
+export const REVIEW_EDIT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 // Recalcule note moyenne et nombre d'avis d'un restaurant (dans la transaction appelante).
 export async function recomputeRating(tx, restaurantId) {
@@ -60,6 +63,28 @@ export function createReviewsService({ database = prisma, notifier = notify } = 
         content: `Nouvel avis ${rating}/5 sur la commande ${result.number}.`,
       });
       return { ...result.review, restaurantRating: result.restaurantRating };
+    },
+
+    async updateReview(orderId, user, { rating, comment }, now = new Date()) {
+      if (rating === undefined && comment === undefined) {
+        throw badRequest('Indiquez une note ou un commentaire');
+      }
+      return database.$transaction(async (tx) => {
+        const review = await tx.review.findUnique({ where: { orderId } });
+        if (!review || review.clientId !== user.id) throw notFound('Avis introuvable');
+        if (now.getTime() - new Date(review.createdAt).getTime() > REVIEW_EDIT_WINDOW_MS) {
+          throw forbidden('Un avis ne peut plus etre modifie 7 jours apres sa publication');
+        }
+        const updated = await tx.review.update({
+          where: { id: review.id },
+          data: {
+            ...(rating !== undefined && { rating }),
+            ...(comment !== undefined && { comment: comment || null }),
+          },
+        });
+        const restaurantRating = await recomputeRating(tx, review.restaurantId);
+        return { ...updated, restaurantRating };
+      });
     },
 
     async getOrderReview(orderId, user) {

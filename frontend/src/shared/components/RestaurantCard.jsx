@@ -30,6 +30,10 @@ export function RestaurantCard({ restaurant }) {
             {restaurant.rating}
           </span>
         </div>
+        <p className="restaurant-card__stats">
+          {restaurant.ratingCount ?? 0} avis · {restaurant.orderCount ?? 0} commande
+          {(restaurant.orderCount ?? 0) > 1 ? 's' : ''}
+        </p>
         <div className="restaurant-card__tags">
           {restaurant.tags.map((tag) => (
             <span key={tag}>{tag}</span>

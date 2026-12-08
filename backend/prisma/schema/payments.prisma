@@ -6,6 +6,7 @@ enum PaymentStatus {
   SUCCEEDED
   FAILED
   EXPIRED
+  CANCELLED
   PARTIALLY_REFUNDED
   REFUNDED
 }
@@ -13,8 +14,14 @@ enum PaymentStatus {
 model Payment {
   id             String        @id @default(uuid()) @db.Uuid
   orderId        String        @map("order_id") @db.Uuid
-  provider       String // mock | nom de l'agregateur
-  externalRef    String        @unique @map("external_ref") // reference unique (F-30)
+  provider       String // mock | orange | mtn
+  externalRef    String        @unique @map("external_ref") // reference de transaction unique (F-30)
+  // Mobile Money (Orange Money / MTN MoMo) : numero du payeur. Jamais de code PIN stocke.
+  phoneNumber    String?       @map("phone_number")
+  scenario       String? // simulateur uniquement : SUCCESS, FAILED, INSUFFICIENT_BALANCE...
+  failureReason  String?       @map("failure_reason")
+  expiresAt      DateTime?     @map("expires_at")
+  confirmedAt    DateTime?     @map("confirmed_at")
   amount         Int
   currency       String        @default("XAF")
   status         PaymentStatus @default(INITIATED)
@@ -27,6 +34,7 @@ model Payment {
   order Order @relation(fields: [orderId], references: [id])
 
   @@index([status])
+  @@index([orderId])
   @@map("payments")
 }
 

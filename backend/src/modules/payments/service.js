@@ -72,19 +72,30 @@ export async function initiatePayment(orderId, actorId) {
   };
 }
 
+const FAILED_PAYMENT_STATUSES = [
+  PAYMENT_STATUS.FAILED,
+  PAYMENT_STATUS.EXPIRED,
+  PAYMENT_STATUS.CANCELLED,
+];
+
 // F-31 puis F-40/F-47 : les notifications partent apres la validation de la transaction.
 export async function processWebhook(rawBody, headers) {
-  const result = await applyWebhook(rawBody, headers);
+  return settlePaymentEvent(parseWebhookEvent(rawBody, headers));
+}
+
+// Applique l'issue d'une transaction (webhook signe ou simulateur Mobile Money) puis notifie.
+export async function settlePaymentEvent(event) {
+  const result = await applyPaymentEvent(event);
   if (!result.alreadyProcessed && result.order) {
     if (result.order.status === ORDER_STATUS.PAID) await orderEvents.orderPaid(result.order.id);
-    if (result.order.status === ORDER_STATUS.PAYMENT_FAILED) {
+    else if (FAILED_PAYMENT_STATUSES.includes(result.payment?.status)) {
       await orderEvents.orderPaymentFailed(result.order.id);
     }
   }
   return result;
 }
 
-async function applyWebhook(rawBody, headers) {
+function parseWebhookEvent(rawBody, headers) {
   const provider = getPaymentProvider();
 
   let payload;
@@ -98,15 +109,17 @@ async function applyWebhook(rawBody, headers) {
   if (!parsed.success) {
     throw badRequest('Webhook invalide', parsed.error.flatten().fieldErrors);
   }
-  const event = parsed.data;
+  return parsed.data;
+}
 
+// Decision projet : un echec, une expiration ou une annulation de la TRANSACTION laisse la
+// commande "En attente de paiement" : le client peut reessayer (le job d'expiration annule
+// ensuite les commandes jamais payees). Seul un succes fait passer la commande a "Payee".
+async function applyPaymentEvent(event) {
   const succeeded = event.status === 'SUCCEEDED';
-  const targetPaymentStatus = succeeded
-    ? PAYMENT_STATUS.SUCCEEDED
-    : event.status === 'EXPIRED'
-      ? PAYMENT_STATUS.EXPIRED
-      : PAYMENT_STATUS.FAILED;
-  const targetOrderStatus = succeeded ? ORDER_STATUS.PAID : ORDER_STATUS.PAYMENT_FAILED;
+  const targetPaymentStatus = PAYMENT_STATUS[event.status] ?? PAYMENT_STATUS.FAILED;
+  const targetOrderStatus = succeeded ? ORDER_STATUS.PAID : null;
+  const settledAt = new Date();
 
   return prisma.$transaction(async (tx) => {
     const payment = await tx.payment.findUnique({
@@ -137,7 +150,9 @@ async function applyWebhook(rawBody, headers) {
       data: {
         status: targetPaymentStatus,
         webhookPayload: event,
-        lastWebhookAt: new Date(),
+        lastWebhookAt: settledAt,
+        ...(succeeded && { confirmedAt: settledAt }),
+        ...(!succeeded && event.failureReason && { failureReason: event.failureReason }),
       },
     });
     if (paymentUpdate.count !== 1) {
@@ -149,7 +164,7 @@ async function applyWebhook(rawBody, headers) {
     }
 
     let updatedOrder = order;
-    if (order.status !== targetOrderStatus) {
+    if (targetOrderStatus && order.status !== targetOrderStatus) {
       if (!canTransition(order.status, targetOrderStatus)) {
         throw conflict(
           `Transition de commande interdite : ${order.status} -> ${targetOrderStatus}`,

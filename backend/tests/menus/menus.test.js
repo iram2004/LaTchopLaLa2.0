@@ -9,7 +9,15 @@ const CATEGORY_ID = '11111111-1111-1111-1111-111111111111';
 
 function setup() {
   const database = {
-    restaurant: { findUnique: jest.fn().mockResolvedValue({ id: 'r1', ownerId: OWNER.id }) },
+    restaurant: {
+      findUnique: jest.fn().mockResolvedValue({
+        id: 'r1',
+        ownerId: OWNER.id,
+        status: 'PENDING',
+        owner: { status: 'ACTIVE' },
+      }),
+      update: jest.fn(),
+    },
     category: {
       findUnique: jest.fn().mockResolvedValue({
         id: CATEGORY_ID,
@@ -28,6 +36,7 @@ function setup() {
       create: jest.fn(async ({ data }) => data),
       update: jest.fn(async ({ data }) => data),
       delete: jest.fn(),
+      count: jest.fn().mockResolvedValue(1),
     },
     dishOption: { create: jest.fn(async ({ data }) => data) },
     orderItem: { count: jest.fn().mockResolvedValue(0) },

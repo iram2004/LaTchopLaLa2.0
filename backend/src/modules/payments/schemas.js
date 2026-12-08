@@ -22,9 +22,10 @@ export const paymentIdParamsSchema = z.object({ id: orderId });
 export const webhookSchema = z
   .object({
     externalRef: z.string().min(1),
-    status: z.enum(['SUCCEEDED', 'FAILED', 'EXPIRED']),
+    status: z.enum(['SUCCEEDED', 'FAILED', 'EXPIRED', 'CANCELLED']),
     amount: z.number().int().nonnegative(),
     currency: z.string().min(1),
+    failureReason: z.string().max(200).optional(),
   })
   .passthrough();
 
@@ -33,6 +34,18 @@ export const mockConfirmSchema = z
   .object({
     externalRef: z.string().min(1).max(200),
     status: z.enum(['SUCCEEDED', 'FAILED']).default('SUCCEEDED'),
+  })
+  .strict();
+
+// Mobile Money (Orange Money / MTN MoMo / simulateur) : jamais de code PIN dans la requete.
+export const mobileMoneyPaymentSchema = z
+  .object({
+    orderId: uuidSchema,
+    provider: z.enum(['orange', 'mtn', 'mock']),
+    phoneNumber: z.string().trim().min(9).max(20),
+    scenario: z
+      .enum(['SUCCESS', 'FAILED', 'INSUFFICIENT_BALANCE', 'PENDING', 'EXPIRED', 'CANCELLED'])
+      .optional(),
   })
   .strict();
 
@@ -47,6 +60,7 @@ export const paymentListQuerySchema = z.object({
       'SUCCEEDED',
       'FAILED',
       'EXPIRED',
+      'CANCELLED',
       'PARTIALLY_REFUNDED',
       'REFUNDED',
     ])

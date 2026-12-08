@@ -41,6 +41,7 @@ function createDependencies() {
     },
     passwordResetToken: {
       create: jest.fn(),
+      findFirst: jest.fn().mockResolvedValue(null),
       findUnique: jest.fn(),
       updateMany: jest.fn(),
     },
@@ -151,20 +152,40 @@ describe('auth service', () => {
     expect(sendMail).not.toHaveBeenCalled();
   });
 
-  it('removes the new account if the confirmation email cannot be sent', async () => {
+  it('keeps the new account when the welcome email cannot be sent (SMTP down)', async () => {
     const { service, database, sendMail, user } = createDependencies();
     database.user.create.mockResolvedValue(user);
     sendMail.mockRejectedValue(new Error('SMTP unavailable'));
 
-    await expect(
-      service.register({
-        name: 'Client Test',
-        email: 'client@example.test',
-        phone: '+237600000000',
-        password: 'password123',
-      }),
-    ).rejects.toMatchObject({ status: 503 });
-    expect(database.user.delete).toHaveBeenCalledWith({ where: { id: user.id } });
+    const result = await service.register({
+      name: 'Client Test',
+      email: 'client@example.test',
+      phone: '+237600000000',
+      password: 'password123',
+    });
+
+    expect(result.user.id).toBe(user.id);
+    expect(result.welcomeEmailSent).toBe(false);
+    expect(database.user.delete).not.toHaveBeenCalled();
+  });
+
+  it('sends exactly one client welcome email per registration', async () => {
+    const { service, database, sendMail, user } = createDependencies();
+    database.user.create.mockResolvedValue(user);
+
+    const result = await service.register({
+      name: 'Client Test',
+      email: 'client@example.test',
+      phone: '+237600000000',
+      password: 'password123',
+    });
+
+    expect(result.welcomeEmailSent).toBe(true);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const mail = sendMail.mock.calls[0][0];
+    expect(mail.subject).toBe('Bienvenue sur LaTchopLaLa !');
+    expect(mail.text).toContain('compte client');
+    expect(mail.html).toContain('Bienvenue sur LaTchopLaLa');
   });
 
   it('locks the account for 15 minutes after the fifth failed password', async () => {
@@ -355,5 +376,110 @@ describe('auth service', () => {
     });
     expect(password.hash).toHaveBeenCalledTimes(1);
     expect(database.user.update).not.toHaveBeenCalled();
+  });
+
+  describe('password reset by 6-digit code', () => {
+    const codeFromMail = (sendMail) =>
+      sendMail.mock.calls[0][0].text.match(/code de verification : (\d{6})/)[1];
+
+    it('emails a 6-digit code, stores only its HMAC and never the password', async () => {
+      const { service, database, sendMail, user } = createDependencies();
+      database.user.findUnique.mockResolvedValue(user);
+      database.passwordResetToken.updateMany.mockResolvedValue({ count: 0 });
+      database.passwordResetToken.create.mockResolvedValue({ id: 'reset-row-id' });
+
+      await service.requestPasswordReset(user.email);
+
+      const code = codeFromMail(sendMail);
+      const { data } = database.passwordResetToken.create.mock.calls[0][0];
+      expect(data.codeHash).toMatch(/^[a-f0-9]{64}$/);
+      expect(data.codeHash).not.toContain(code);
+      expect(data.codeExpiresAt).toEqual(new Date(NOW.getTime() + 15 * 60 * 1000));
+      expect(sendMail.mock.calls[0][0].text).not.toMatch(/mot de passe :/i);
+    });
+
+    it('does not resend a code within 60 seconds', async () => {
+      const { service, database, sendMail, user } = createDependencies();
+      database.user.findUnique.mockResolvedValue(user);
+      database.passwordResetToken.findFirst.mockResolvedValue({
+        createdAt: new Date(NOW.getTime() - 30 * 1000),
+      });
+
+      await service.requestPasswordReset(user.email);
+      expect(sendMail).not.toHaveBeenCalled();
+      expect(database.passwordResetToken.create).not.toHaveBeenCalled();
+    });
+
+    async function issueCode() {
+      const deps = createDependencies();
+      const { service, database, sendMail, user } = deps;
+      database.user.findUnique.mockResolvedValue(user);
+      database.passwordResetToken.updateMany.mockResolvedValue({ count: 0 });
+      database.passwordResetToken.create.mockResolvedValue({ id: 'reset-row-id' });
+      await service.requestPasswordReset(user.email);
+      const { data } = database.passwordResetToken.create.mock.calls[0][0];
+      const code = codeFromMail(sendMail);
+      database.passwordResetToken.findFirst.mockResolvedValue({
+        id: 'reset-row-id',
+        codeHash: data.codeHash,
+        attempts: 0,
+        expiresAt: data.expiresAt,
+      });
+      return { ...deps, code };
+    }
+
+    it('verifies the right code once and returns a single-use reset token', async () => {
+      const { service, database, user, code } = await issueCode();
+      database.passwordResetToken.updateMany.mockResolvedValue({ count: 1 });
+
+      const result = await service.verifyPasswordResetCode(user.email, code);
+
+      expect(result.resetToken).toEqual(expect.any(String));
+      const update = database.passwordResetToken.updateMany.mock.calls.at(-1)[0];
+      expect(update.data.codeHash).toBeNull();
+      expect(update.data.tokenHash).toBe(
+        createHash('sha256').update(result.resetToken).digest('hex'),
+      );
+    });
+
+    it('counts wrong attempts and burns the code after 5 failures', async () => {
+      const { service, database, user, code } = await issueCode();
+      const wrong = code === '000000' ? '111111' : '000000';
+
+      await expect(service.verifyPasswordResetCode(user.email, wrong)).rejects.toMatchObject({
+        status: 400,
+      });
+      expect(database.passwordResetToken.updateMany).toHaveBeenLastCalledWith({
+        where: { id: 'reset-row-id', usedAt: null },
+        data: { attempts: 1 },
+      });
+
+      database.passwordResetToken.findFirst.mockResolvedValue({
+        id: 'reset-row-id',
+        codeHash: 'x',
+        attempts: 4,
+        expiresAt: new Date(NOW.getTime() + 1000),
+      });
+      await expect(service.verifyPasswordResetCode(user.email, wrong)).rejects.toThrow(
+        /Trop d’essais/,
+      );
+      expect(database.passwordResetToken.updateMany).toHaveBeenLastCalledWith({
+        where: { id: 'reset-row-id', usedAt: null },
+        data: { attempts: 5, usedAt: NOW },
+      });
+    });
+
+    it('rejects an expired, used or unknown code', async () => {
+      const { service, database, user } = createDependencies();
+      database.user.findUnique.mockResolvedValue(user);
+      database.passwordResetToken.findFirst.mockResolvedValue(null);
+      await expect(service.verifyPasswordResetCode(user.email, '123456')).rejects.toThrow(
+        'Code invalide ou expire',
+      );
+      database.user.findUnique.mockResolvedValue(null);
+      await expect(service.verifyPasswordResetCode('nobody@x.test', '123456')).rejects.toThrow(
+        'Code invalide ou expire',
+      );
+    });
   });
 });

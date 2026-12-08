@@ -6751,3 +6751,95 @@ textarea:focus-visible {
     animation: none !important;
   }
 }
+
+/* Barre de recherche minimaliste (page /restaurants) : loupe + champ, sans decoration. */
+.catalog-search.catalog-search--simple {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  border: 1px solid #d9ddd7;
+  border-radius: 12px;
+  color: #70766f;
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.catalog-search.catalog-search--simple:focus-within {
+  border-color: #9aa39a;
+}
+
+.catalog-search.catalog-search--simple input,
+.catalog-search.catalog-search--simple input:focus-visible {
+  min-height: 50px;
+  flex: 1;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+/* Espace client personnalise */
+.restaurant-card__stats { margin: 4px 0 8px; font-size: 0.82rem; color: #6b7280; }
+.client-home { padding-top: 24px; padding-bottom: 48px; display: grid; gap: 32px; }
+.client-home__welcome { display: grid; gap: 16px; }
+.client-home__welcome h1 { font-size: clamp(1.5rem, 4vw, 2.2rem); margin: 4px 0 0; }
+.client-home__eyebrow { color: #e4572e; font-weight: 700; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.06em; margin: 0; }
+.client-home__shortcuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.client-home__shortcut { display: flex; gap: 12px; align-items: center; padding: 14px; border: 1px solid #e5e7eb; border-radius: 14px; background: #fff; color: inherit; text-decoration: none; }
+.client-home__shortcut:hover, .client-home__shortcut:focus-visible { border-color: #e4572e; }
+.client-home__shortcut span { display: grid; gap: 2px; min-width: 0; }
+.client-home__shortcut small { color: #6b7280; overflow-wrap: anywhere; }
+.client-home__section { display: grid; gap: 14px; }
+.client-home__section h2 { margin: 0; font-size: 1.3rem; }
+.client-home__section-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.client-home__section-head p { margin: 4px 0 0; color: #6b7280; }
+.client-home__more { display: inline-flex; gap: 4px; align-items: center; color: #e4572e; font-weight: 600; text-decoration: none; }
+.client-home__muted { color: #6b7280; margin: 0; }
+.client-home__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.client-home__chips a { padding: 8px 14px; border-radius: 999px; background: #fff4ef; color: #b13d1b; text-decoration: none; font-weight: 600; }
+.client-home__dishes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.client-home__dish { display: grid; gap: 4px; padding: 14px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; color: inherit; text-decoration: none; }
+.client-home__dish small { color: #6b7280; }
+.client-home__dish span { color: #e4572e; font-weight: 700; }
+.client-profile { padding-top: 24px; padding-bottom: 48px; }
+.client-profile__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-top: 16px; }
+.client-profile__card { display: grid; gap: 12px; padding: 20px; border: 1px solid #e5e7eb; border-radius: 16px; background: #fff; }
+.client-profile__card h2 { margin: 0; font-size: 1.15rem; }
+.client-profile__card label { display: grid; gap: 6px; font-weight: 600; font-size: 0.9rem; }
+.client-profile__card input { padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 10px; font: inherit; }
+.client-profile__message { padding: 10px 14px; border-radius: 10px; }
+.client-profile__message--success { background: #ecfdf3; color: #166534; }
+.client-profile__message--error { background: #fef2f2; color: #991b1b; }
+
+/* Mot de passe oublie : actions secondaires (renvoi du code) */
+.auth-link-button { background: none; border: 0; padding: 6px 0; color: #e4572e; font: inherit; font-weight: 600; cursor: pointer; text-align: center; }
+.auth-link-button:disabled { color: #9ca3af; cursor: not-allowed; }
+
+/* Paiement Mobile Money (Orange Money / MTN MoMo) */
+.payment-page { display: grid; gap: 16px; max-width: 640px; }
+.payment-demo-banner { margin: 0; padding: 10px 14px; border-radius: 10px; background: #fff7e6; border: 1px solid #f5c26b; color: #8a5a00; font-weight: 800; text-align: center; letter-spacing: 0.02em; }
+.payment-page__amount { margin: 0; color: #374151; }
+.payment-form { display: grid; gap: 16px; padding: 20px; border: 1px solid #e5e7eb; border-radius: 16px; background: #fff; }
+.payment-form__providers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; border: 0; padding: 0; margin: 0; }
+.payment-form__providers legend { font-weight: 700; margin-bottom: 8px; }
+.payment-provider { display: flex; align-items: center; gap: 10px; padding: 14px; border: 2px solid #e5e7eb; border-radius: 12px; cursor: pointer; font-weight: 700; }
+.payment-provider.is-selected.payment-provider--orange { border-color: #ff7900; background: #fff4eb; }
+.payment-provider.is-selected.payment-provider--mtn { border-color: #ffcc00; background: #fffbe6; }
+.payment-form__field { display: grid; gap: 6px; font-weight: 600; }
+.payment-form__field select { padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 10px; font: inherit; }
+.payment-form__phone { display: flex; align-items: center; border: 1px solid #d1d5db; border-radius: 10px; overflow: hidden; }
+.payment-form__phone span { padding: 10px 12px; background: #f3f4f6; color: #374151; }
+.payment-form__phone input { flex: 1; min-width: 0; border: 0; padding: 10px 12px; font: inherit; outline: none; }
+.payment-status { display: grid; gap: 12px; padding: 20px; border-radius: 16px; border: 1px solid #e5e7eb; background: #fff; }
+.payment-status h2 { margin: 0; }
+.payment-status dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 0; }
+.payment-status dt { font-size: 0.8rem; color: #6b7280; }
+.payment-status dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.payment-status--succeeded { border-color: #86efac; background: #f0fdf4; }
+.payment-status--failed, .payment-status--expired, .payment-status--cancelled { border-color: #fecaca; background: #fef2f2; }
+.payment-status__timer { margin: 0; font-weight: 700; color: #b45309; }

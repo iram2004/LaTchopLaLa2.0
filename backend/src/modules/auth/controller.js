@@ -42,8 +42,17 @@ export async function requestPasswordReset(req, res, next) {
   try {
     await authService.requestPasswordReset(req.body.email);
     return res.status(202).json({
-      message: 'Si un compte correspond a cette adresse, un lien de reinitialisation a ete envoye',
+      message: 'Si un compte correspond a cette adresse, un code de verification a ete envoye',
     });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function verifyPasswordResetCode(req, res, next) {
+  try {
+    const result = await authService.verifyPasswordResetCode(req.body.email, req.body.code);
+    return res.status(200).json(result);
   } catch (error) {
     return next(error);
   }

@@ -9,6 +9,7 @@ it('GET menu anonyme : ne filtre jamais sur un ownerId vide et masque les plats 
       count: jest.fn(),
     },
     category: { findMany: jest.fn().mockResolvedValue([]) },
+    order: { groupBy: jest.fn().mockResolvedValue([]) },
   };
   const service = createRestaurantsService({ database });
   await service.getMenu('r1', undefined);

@@ -6,8 +6,10 @@ import { validate } from '../../core/middlewares/validate.js';
 import * as controller from './controller.js';
 import {
   initiatePaymentSchema,
+  mobileMoneyPaymentSchema,
   mockConfirmSchema,
   orderIdParamsSchema,
+  paymentIdParamsSchema,
   paymentListQuerySchema,
   settingsSchema,
 } from './schemas.js';
@@ -62,6 +64,23 @@ router.get(
   validate({ query: paymentListQuerySchema }),
   controller.exportPayments,
 );
+
+// Mobile Money (Orange Money / MTN MoMo) : simulateur en PAYMENT_MODE=MOCK.
+// Declarees APRES /payments/dues et /payments/export pour ne pas les masquer.
+const client = [authenticate, authorize('CLIENT')];
+const anyRole = [authenticate, authorize('CLIENT', 'RESTAURATEUR', 'ADMIN')];
+const byId = validate({ params: paymentIdParamsSchema });
+router.get('/payments/config', controller.paymentConfig);
+router.post(
+  '/payments',
+  ...client,
+  validate({ body: mobileMoneyPaymentSchema }),
+  controller.createMobileMoneyPayment,
+);
+router.get('/payments/:id', ...anyRole, byId, controller.getMobileMoneyPayment);
+router.get('/payments/:id/status', ...anyRole, byId, controller.getMobileMoneyPaymentStatus);
+router.post('/payments/:id/confirm', ...client, byId, controller.confirmMobileMoneyPayment);
+router.post('/payments/:id/cancel', ...client, byId, controller.cancelMobileMoneyPayment);
 
 // F-35 : reglages publics (paiement a la livraison active ?) et modification par l'admin
 router.get('/settings', controller.readSettings);

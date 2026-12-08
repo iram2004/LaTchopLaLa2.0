@@ -72,7 +72,8 @@ export async function reconcilePendingPayments(now = new Date(), provider = getP
 export async function applyPaymentOutcome(payment, outcome) {
   const succeeded = outcome === PAYMENT_STATUS.SUCCEEDED;
   const targetPaymentStatus = succeeded ? PAYMENT_STATUS.SUCCEEDED : PAYMENT_STATUS.FAILED;
-  const targetOrderStatus = succeeded ? ORDER_STATUS.PAID : ORDER_STATUS.PAYMENT_FAILED;
+  // Echec : la transaction est marquee echouee mais la commande reste payable (nouvel essai).
+  const targetOrderStatus = succeeded ? ORDER_STATUS.PAID : null;
 
   return prisma.$transaction(async (tx) => {
     const paymentUpdate = await tx.payment.updateMany({
@@ -80,6 +81,7 @@ export async function applyPaymentOutcome(payment, outcome) {
       data: { status: targetPaymentStatus, lastWebhookAt: new Date() },
     });
     if (paymentUpdate.count !== 1) return false;
+    if (!targetOrderStatus) return true;
 
     const order = await tx.order.findUnique({ where: { id: payment.orderId } });
     if (!order) throw new Error(`Commande introuvable pour le paiement ${payment.id}`);

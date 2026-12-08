@@ -15,6 +15,9 @@ export const createReview = handle(
   (req) => service.createReview(req.params.id, req.user, req.body),
   201,
 );
+export const updateReview = handle((req) =>
+  service.updateReview(req.params.id, req.user, req.body),
+);
 export const getOrderReview = handle((req) => service.getOrderReview(req.params.id, req.user));
 export const listRestaurantReviews = handle((req) =>
   service.listRestaurantReviews(req.params.id, req.query),

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AuthHeader, Footer } from './LandingPage.jsx';
 import { Button } from '../../shared/components/Button.jsx';
+import { Icon } from '../../shared/components/Icon.jsx';
 import { RestaurantCard } from '../../shared/components/RestaurantCard.jsx';
 import { toRestaurantCard, useRestaurants } from '../../shared/utils/restaurants.js';
 
@@ -28,7 +29,7 @@ export function CatalogPage() {
   const [searchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get('q') ?? '');
   const [debouncedQuery, setDebouncedQuery] = useState(query);
-  const [cuisine, setCuisine] = useState('');
+  const [cuisine, setCuisine] = useState(searchParams.get('cuisine') ?? '');
   const [maxPrice, setMaxPrice] = useState('');
   const [maxDeliveryTime, setMaxDeliveryTime] = useState('');
   const [minRating, setMinRating] = useState('');
@@ -98,13 +99,14 @@ export function CatalogPage() {
 
         <section aria-labelledby="catalog-results-title" className="catalog-content page-container">
           <div className="catalog-controls">
-            <label className="catalog-search" htmlFor="catalog-search">
-              <span>Rechercher un restaurant, une cuisine ou un plat</span>
+            <label className="catalog-search catalog-search--simple" htmlFor="catalog-search">
+              <span className="sr-only">Rechercher un restaurant ou un plat</span>
+              <Icon name="search" size={20} />
               <input
                 autoComplete="off"
                 id="catalog-search"
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Ex. ndolé, grillades, poulet"
+                placeholder="Rechercher un restaurant ou un plat"
                 type="search"
                 value={query}
               />

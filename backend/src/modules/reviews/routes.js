@@ -4,7 +4,12 @@ import { authenticate } from '../../core/middlewares/authenticate.js';
 import { authorize } from '../../core/middlewares/authorize.js';
 import { validate } from '../../core/middlewares/validate.js';
 import * as controller from './controller.js';
-import { createReviewSchema, idParamsSchema, reviewListQuerySchema } from './schemas.js';
+import {
+  createReviewSchema,
+  idParamsSchema,
+  reviewListQuerySchema,
+  updateReviewSchema,
+} from './schemas.js';
 
 const router = Router();
 
@@ -14,6 +19,13 @@ router.post(
   authorize('CLIENT'),
   validate({ params: idParamsSchema, body: createReviewSchema }),
   controller.createReview,
+);
+router.patch(
+  '/orders/:id/review',
+  authenticate,
+  authorize('CLIENT'),
+  validate({ params: idParamsSchema, body: updateReviewSchema }),
+  controller.updateReview,
 );
 router.get(
   '/orders/:id/review',

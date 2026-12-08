@@ -2,6 +2,7 @@
 import { prisma } from '../../core/prisma.js';
 import { notFound } from '../../core/errors.js';
 import { pageArgs, paginated, periodWhere } from '../../core/pagination.js';
+import { countOrdersByRestaurant, globalAverageRating, sortRestaurants } from './ranking.js';
 
 const managedRestaurantFields = {
   id: true,
@@ -27,9 +28,11 @@ const publicListFields = {
   cuisine: true,
   photo: true,
   avgRating: true,
+  ratingCount: true,
   estimatedMins: true,
   deliveryFee: true,
   isOpen: true,
+  deliveryZone: true,
 };
 
 const publicDetailFields = {
@@ -130,7 +133,8 @@ export function createRestaurantsService({ database = prisma } = {}) {
       if (!restaurant || (restaurant.status !== 'ACTIVE' && !isOwner && !isAdmin)) {
         throw notFound('Restaurant introuvable');
       }
-      const rest = { ...restaurant };
+      const counts = await countOrdersByRestaurant(database, [restaurant.id]);
+      const rest = { ...restaurant, orderCount: counts[restaurant.id] ?? 0 };
       delete rest.ownerId;
       if (!isOwner && !isAdmin) delete rest.status;
       return rest;
@@ -172,6 +176,7 @@ export function createRestaurantsService({ database = prisma } = {}) {
       minPrice,
       maxPrice,
       open = 'true',
+      sort = 'name',
     } = {}) {
       const hasPriceFilter = minPrice !== undefined || maxPrice !== undefined;
       const where = {
@@ -213,16 +218,48 @@ export function createRestaurantsService({ database = prisma } = {}) {
         }),
       };
       const skip = (page - 1) * size;
-      const [total, items] = await database.$transaction([
-        database.restaurant.count({ where }),
-        database.restaurant.findMany({
-          where,
-          skip,
-          take: size,
-          orderBy: [{ name: 'asc' }, { id: 'asc' }],
-          select: publicListFields,
-        }),
-      ]);
+      let total;
+      let items;
+      if (sort === 'name') {
+        [total, items] = await database.$transaction([
+          database.restaurant.count({ where }),
+          database.restaurant.findMany({
+            where,
+            skip,
+            take: size,
+            orderBy: [{ name: 'asc' }, { id: 'asc' }],
+            select: publicListFields,
+          }),
+        ]);
+        const counts = await countOrdersByRestaurant(
+          database,
+          items.map((r) => r.id),
+        );
+        items = items.map((r) => ({ ...r, orderCount: counts[r.id] ?? 0 }));
+      } else {
+        // Classement dynamique : calcule sur tous les restaurants filtres, puis pagine.
+        const all = await database.restaurant.findMany({ where, select: publicListFields });
+        const [counts, globalRating] = await Promise.all([
+          countOrdersByRestaurant(
+            database,
+            all.map((r) => r.id),
+          ),
+          globalAverageRating(database),
+        ]);
+        const ranked = sortRestaurants(
+          all.map((r) => ({ ...r, orderCount: counts[r.id] ?? 0 })),
+          sort,
+          { globalRating },
+        );
+        total = ranked.length;
+        items = ranked
+          .slice(skip, skip + size)
+          .map(({ bayesian, score, ...r }) => ({
+            ...r,
+            rankingScore: Math.round(score * 1000) / 1000,
+            weightedRating: Math.round(bayesian * 100) / 100,
+          }));
+      }
 
       return {
         items,

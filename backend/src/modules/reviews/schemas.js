@@ -11,4 +11,11 @@ export const createReviewSchema = z
   })
   .strict();
 
+export const updateReviewSchema = z
+  .object({
+    rating: z.number().int().min(1).max(5).optional(),
+    comment: z.string().trim().max(1000).optional(),
+  })
+  .strict();
+
 export const reviewListQuerySchema = z.object(paginationQuery);

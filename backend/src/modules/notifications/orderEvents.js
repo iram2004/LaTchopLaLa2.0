@@ -56,7 +56,7 @@ export const orderPaymentFailed = safe('orderPaymentFailed', async (orderId) => 
   if (!order) return;
   await notify(order.clientId, {
     type: 'PAYMENT_FAILED',
-    content: `Le paiement de la commande ${order.number} a echoue.`,
+    content: `Le paiement de la commande ${order.number} n'a pas abouti. Vous pouvez reessayer depuis votre commande.`,
     email: true,
   });
 });

@@ -64,3 +64,51 @@ describe('reviews', () => {
     ).rejects.toMatchObject({ status: 404 });
   });
 });
+
+describe('modification d un avis (7 jours)', () => {
+  const NOW = new Date('2026-12-08T12:00:00Z');
+  const existing = (createdAt) => ({
+    id: 'rev-1',
+    orderId: 'o1',
+    clientId: 'c1',
+    restaurantId: 'r1',
+    rating: 2,
+    createdAt,
+  });
+  const setupUpdate = (review) => {
+    const tx = {
+      review: {
+        findUnique: jest.fn().mockResolvedValue(review),
+        update: jest.fn(async ({ data }) => ({ ...review, ...data })),
+        aggregate: jest.fn().mockResolvedValue({ _avg: { rating: 4 }, _count: { _all: 2 } }),
+      },
+      restaurant: { update: jest.fn() },
+    };
+    const database = { $transaction: jest.fn(async (fn) => fn(tx)) };
+    return { service: createReviewsService({ database, notifier: jest.fn() }), tx };
+  };
+
+  it('l auteur modifie sa note et la moyenne est recalculee', async () => {
+    const { service, tx } = setupUpdate(existing(new Date('2026-12-07T12:00:00Z')));
+    const result = await service.updateReview('o1', CLIENT, { rating: 5 }, NOW);
+    expect(result.rating).toBe(5);
+    expect(tx.restaurant.update).toHaveBeenCalledWith({
+      where: { id: 'r1' },
+      data: { avgRating: 4, ratingCount: 2 },
+    });
+  });
+
+  it('refuse la modification apres 7 jours', async () => {
+    const { service } = setupUpdate(existing(new Date('2026-11-20T12:00:00Z')));
+    await expect(service.updateReview('o1', CLIENT, { rating: 5 }, NOW)).rejects.toMatchObject({
+      status: 403,
+    });
+  });
+
+  it('refuse la modification par un autre client', async () => {
+    const { service } = setupUpdate(existing(new Date('2026-12-07T12:00:00Z')));
+    await expect(
+      service.updateReview('o1', { id: 'other', role: 'CLIENT' }, { rating: 5 }, NOW),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+});

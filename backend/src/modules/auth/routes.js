@@ -13,10 +13,12 @@ import {
   registerPartner,
   requestPasswordReset,
   resetPassword,
+  verifyPasswordResetCode,
 } from './controller.js';
 import {
   loginSchema,
   logoutSchema,
+  passwordResetCodeSchema,
   passwordResetRequestSchema,
   passwordResetSchema,
   refreshSchema,
@@ -42,6 +44,12 @@ router.post(
   strictLimiter,
   validate({ body: passwordResetRequestSchema }),
   requestPasswordReset,
+);
+router.post(
+  '/auth/forgot-password/verify',
+  strictLimiter,
+  validate({ body: passwordResetCodeSchema }),
+  verifyPasswordResetCode,
 );
 router.post(
   '/auth/reset-password',

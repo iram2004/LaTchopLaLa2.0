@@ -104,8 +104,8 @@ export function CartPage() {
       const order = await api('/orders', { method: 'POST', body });
       await refresh();
       if (paymentMethod === 'ONLINE') {
-        const payment = await api(`/orders/${order.id}/payment`, { method: 'POST' });
-        navigate(`/mock-payment?ref=${encodeURIComponent(payment.externalRef)}&order=${order.id}`);
+        // Paiement Orange Money / MTN MoMo : choix de l'operateur et du numero sur la page dediee.
+        navigate(`/paiement/${order.id}`);
       } else {
         navigate(`/commandes/${order.id}`);
       }

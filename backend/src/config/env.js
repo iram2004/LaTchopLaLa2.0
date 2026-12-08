@@ -14,6 +14,9 @@ const schema = z.object({
   PAYMENT_PROVIDER: z.string().default('mock'),
   PAYMENT_WEBHOOK_SECRET: z.string().min(8),
   PAYMENT_CURRENCY: z.string().default('XAF'),
+  // MOCK = simulateur Orange Money / MTN MoMo (aucun argent reel) ; LIVE = vrais operateurs
+  // (adaptateurs a brancher : refusent les paiements tant qu'ils ne sont pas configures).
+  PAYMENT_MODE: z.enum(['MOCK', 'LIVE']).default('MOCK'),
   FRONTEND_URL: z.string().default('http://localhost:5173'),
   SMTP_HOST: z.string().default('localhost'),
   SMTP_PORT: z.coerce.number().default(1025),

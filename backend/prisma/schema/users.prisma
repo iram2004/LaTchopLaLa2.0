@@ -82,6 +82,10 @@ model PasswordResetToken {
   tokenHash String    @unique @map("token_hash")
   expiresAt DateTime  @map("expires_at") // 1 heure (F-03)
   usedAt    DateTime? @map("used_at") // usage unique
+  // Variante par code a 6 chiffres : seul le hachage HMAC est stocke, 15 min, 5 essais max.
+  codeHash      String?   @map("code_hash")
+  codeExpiresAt DateTime? @map("code_expires_at")
+  attempts      Int       @default(0)
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
 

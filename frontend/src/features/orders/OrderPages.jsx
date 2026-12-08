@@ -195,13 +195,8 @@ export function OrderTrackingPage() {
     }
   }
 
-  async function payAgain() {
-    try {
-      const payment = await api(`/orders/${orderId}/payment`, { method: 'POST' });
-      navigate(`/mock-payment?ref=${encodeURIComponent(payment.externalRef)}&order=${orderId}`);
-    } catch (err) {
-      setError(err.message);
-    }
+  function payAgain() {
+    navigate(`/paiement/${orderId}`);
   }
 
   if (!order) {

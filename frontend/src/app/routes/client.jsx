@@ -15,12 +15,22 @@ import {
   OrderTrackingPage,
   OrdersHistoryPage,
 } from '../../features/orders/OrderPages.jsx';
-import { RoleGate } from '../providers.jsx';
+import { PaymentPage } from '../../features/orders/PaymentPage.jsx';
+import { ClientHomePage } from '../../features/client/ClientHomePage.jsx';
+import { ProfilePage } from '../../features/client/ProfilePage.jsx';
+import { RoleGate, useAuth } from '../providers.jsx';
 
 const client = (element) => <RoleGate role="CLIENT">{element}</RoleGate>;
 
+// Le client connecte arrive sur son espace personnalise ; les visiteurs gardent l'accueil public.
+function HomeSwitch() {
+  const { user } = useAuth();
+  return user?.role === 'CLIENT' ? <ClientHomePage /> : <LandingPage />;
+}
+
 export const clientRoutes = [
-  { path: '/', element: <LandingPage /> },
+  { path: '/', element: <HomeSwitch /> },
+  { path: '/profil', element: client(<ProfilePage />) },
   { path: '/restaurants', element: <CatalogPage /> },
   { path: '/restaurants/:restaurantId', element: <RestaurantMenuPage /> },
   { path: '/cart', element: <CartPage /> },
@@ -30,6 +40,7 @@ export const clientRoutes = [
   { path: '/inscription/livreur', element: <PartnerRegisterPage role="COURIER" /> },
   { path: '/mot-de-passe-oublie', element: <ForgotPasswordPage /> },
   { path: '/reset-password', element: <ResetPasswordPage /> },
+  { path: '/paiement/:orderId', element: client(<PaymentPage />) },
   { path: '/mock-payment', element: client(<MockPaymentPage />) },
   { path: '/commandes', element: client(<OrdersHistoryPage />) },
   { path: '/commandes/:orderId', element: client(<OrderTrackingPage />) },

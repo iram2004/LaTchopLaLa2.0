@@ -10,6 +10,7 @@ import { PAYMENT_STATUS } from '../../core/constants/paymentStatus.js';
 import { pageArgs, paginated, periodWhere } from '../../core/pagination.js';
 import { getPaymentProvider } from '../payments/providers/index.js';
 import { notify } from '../notifications/service.js';
+import { syncOwnerRestaurants } from '../restaurants/publication.js';
 import * as orderEvents from '../notifications/orderEvents.js';
 
 // Roles d'un "partenaire" (F-04) : restaurateur ou livreur.
@@ -95,6 +96,8 @@ export async function validatePartner(userId, actorId, { anyRole = false } = {})
     where: { id: userId },
     data: { status: USER_STATUS_ACTIVE },
   });
+  // Publication automatique : ses restaurants avec au moins un plat disponible deviennent visibles.
+  if (user.role === ROLES.RESTAURATEUR) await syncOwnerRestaurants(prisma, user.id);
   await notify(user.id, {
     type: 'ACCOUNT_VALIDATED',
     content: 'Votre compte a ete valide. Vous pouvez maintenant vous connecter.',
@@ -120,6 +123,8 @@ export async function suspendPartner(userId, actorId, { anyRole = false } = {}) 
     where: { id: userId },
     data: { status: USER_STATUS_SUSPENDED, isAvailable: false },
   });
+  // Restaurateur suspendu : ses restaurants sont retires du catalogue.
+  if (user.role === ROLES.RESTAURATEUR) await syncOwnerRestaurants(prisma, user.id);
   // Un compte suspendu ne peut plus se connecter : a imposer dans auth (module non modifie).
   await prisma.refreshToken.updateMany({
     where: { userId, revokedAt: null },
