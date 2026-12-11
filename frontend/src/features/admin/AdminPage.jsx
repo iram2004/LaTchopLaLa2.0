@@ -2,11 +2,25 @@
 // F-52 validation/suspension, supervision des commandes, livraisons, paiements, reclamations, promos.
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AnimatedNumber } from '../../shared/components/AnimatedNumber.jsx';
 import { Button } from '../../shared/components/Button.jsx';
+import { Card } from '../../shared/components/Card.jsx';
+import { EmptyState } from '../../shared/components/EmptyState.jsx';
 import { Icon } from '../../shared/components/Icon.jsx';
+import { Modal } from '../../shared/components/Modal.jsx';
+import { PageTransition } from '../../shared/components/PageTransition.jsx';
+import { SkeletonList } from '../../shared/components/Skeleton.jsx';
+import { StatCard } from '../../shared/components/StatCard.jsx';
+import {
+  ORDER_STATUS_TONES,
+  StatusBadge as ToneBadge,
+} from '../../shared/components/StatusBadge.jsx';
+import { staggerProps } from '../../shared/components/stagger.js';
+import { useToast } from '../../shared/components/Toast.jsx';
 import { api, download, formatDateTime, formatXaf } from '../../shared/api/client.js';
 import { DELIVERY_STATUS_LABELS, ORDER_STATUS_LABELS } from '../../shared/constants/orderStatus.js';
 import { useAuth } from '../../app/providers.jsx';
+import './admin.css';
 
 const sections = [
   { id: 'dashboard', label: 'Tableau de bord', icon: 'chart' },
@@ -27,6 +41,15 @@ const ROLE_LABELS = {
 const ACCOUNT_LABELS = { ACTIVE: 'Actif', PENDING: 'À valider', SUSPENDED: 'Suspendu' };
 const COMPLAINT_NEXT = { OPEN: 'IN_PROGRESS', IN_PROGRESS: 'CLOSED' };
 const COMPLAINT_LABELS = { OPEN: 'Ouverte', IN_PROGRESS: 'En cours', CLOSED: 'Clôturée' };
+const PAYMENT_LABELS = {
+  INITIATED: 'Initié',
+  PENDING: 'En attente',
+  SUCCEEDED: 'Réussi',
+  FAILED: 'Échoué',
+  EXPIRED: 'Expiré',
+  REFUNDED: 'Remboursé',
+  PARTIALLY_REFUNDED: 'Remboursé en partie',
+};
 
 function periodRange(period) {
   const now = new Date();
@@ -38,56 +61,46 @@ function periodRange(period) {
   return { from: from.toISOString(), to: now.toISOString() };
 }
 
+const BADGE_TONES = {
+  positive: 'success',
+  warning: 'pending',
+  danger: 'danger',
+  neutral: 'neutral',
+};
+
 function StatusBadge({ children, kind = 'positive' }) {
-  return (
-    <span className={`admin-status admin-status--${kind}`}>
-      <Icon name={kind === 'danger' ? 'close' : 'check'} size={15} />
-      {children}
-    </span>
-  );
+  return <ToneBadge tone={BADGE_TONES[kind] ?? 'neutral'}>{children}</ToneBadge>;
 }
 
 function statusKind(status) {
   if (['ACTIVE', 'SUCCEEDED', 'DELIVERED', 'COLLECTED', 'CLOSED'].includes(status))
     return 'positive';
   if (['PENDING', 'OPEN', 'IN_PROGRESS', 'INITIATED'].includes(status)) return 'warning';
-  if (
-    [
-      'SUSPENDED',
-      'FAILED',
-      'CANCELLED',
-      'REFUSED',
-      'PAYMENT_FAILED',
-      'REFUNDED',
-      'EXPIRED',
-    ].includes(status)
-  )
-    return 'danger';
+  if (['SUSPENDED', 'FAILED', 'REFUSED', 'PAYMENT_FAILED'].includes(status)) return 'danger';
+  if (['CANCELLED', 'REFUNDED', 'PARTIALLY_REFUNDED', 'EXPIRED'].includes(status)) return 'neutral';
   return 'positive';
 }
 
-function ConfirmDialog({ title, description, onCancel, onConfirm, confirmLabel, children }) {
+function ConfirmDialog({ title, description, onCancel, onConfirm, confirmLabel, busy, children }) {
   return (
-    <div className="admin-dialog-backdrop">
-      <section
-        aria-labelledby="admin-dialog-title"
-        aria-modal="true"
-        className="admin-dialog"
-        role="dialog"
-      >
-        <h2 id="admin-dialog-title">{title}</h2>
-        <p>{description}</p>
-        {children}
-        <div className="admin-dialog__actions">
+    <Modal
+      description={description}
+      footer={
+        <>
           <Button onClick={onCancel} variant="outline">
             Annuler
           </Button>
-          <Button onClick={onConfirm} variant="danger">
+          <Button loading={busy} onClick={onConfirm} variant="danger">
             {confirmLabel}
           </Button>
-        </div>
-      </section>
-    </div>
+        </>
+      }
+      onClose={onCancel}
+      open
+      title={title}
+    >
+      {children}
+    </Modal>
   );
 }
 
@@ -160,11 +173,12 @@ function Dashboard({ stats, counts, period, setPeriod, onNavigate }) {
       </div>
       <h2 className="admin-subheading">À traiter maintenant</h2>
       <div className="admin-action-grid">
-        {actionCards.map((card) => (
+        {actionCards.map((card, index) => (
           <button
-            className={`admin-action-card admin-action-card--${card.kind}`}
+            className={`admin-action-card admin-action-card--${card.kind} lt-card lt-card--interactive ${staggerProps(index).className}${card.count > 0 ? ' has-items' : ''}`}
             key={card.label}
             onClick={() => onNavigate(card.section)}
+            style={staggerProps(index).style}
             type="button"
           >
             <span className="admin-action-card__icon">
@@ -174,57 +188,84 @@ function Dashboard({ stats, counts, period, setPeriod, onNavigate }) {
               <strong>{card.label}</strong>
               <small>{card.detail}</small>
             </span>
-            <span className="admin-action-card__count">{card.count}</span>
+            <AnimatedNumber className="admin-action-card__count" value={card.count} />
           </button>
         ))}
       </div>
-      <div className="admin-metric-grid">
-        <article className="admin-metric">
-          <span>Commandes</span>
-          <strong>{stats?.totalOrders ?? '…'}</strong>
-        </article>
-        <article className="admin-metric">
-          <span>Chiffre d’affaires net</span>
-          <strong>{stats ? formatXaf(stats.revenue) : '…'}</strong>
-        </article>
-        <article className="admin-metric">
-          <span>Remboursé</span>
-          <strong>{stats ? formatXaf(stats.refundedAmount) : '…'}</strong>
-        </article>
-        <article className="admin-metric">
-          <span>Livreurs actifs</span>
-          <strong>{stats?.activeCouriers ?? '…'}</strong>
-        </article>
-      </div>
-      <section aria-labelledby="admin-chart-title" className="admin-chart-panel">
+      {stats ? (
+        <div className="admin-stat-grid">
+          <StatCard
+            icon="receipt"
+            label="Commandes"
+            staggerIndex={0}
+            tone="green"
+            value={stats.totalOrders}
+          />
+          <StatCard
+            accent="orange"
+            format={formatXaf}
+            icon="wallet"
+            label="Chiffre d’affaires net"
+            staggerIndex={1}
+            tone="orange"
+            value={stats.revenue}
+          />
+          <StatCard
+            format={formatXaf}
+            icon="info"
+            label="Remboursé"
+            staggerIndex={2}
+            tone="orange"
+            value={stats.refundedAmount}
+          />
+          <StatCard
+            icon="truck"
+            label="Livreurs actifs"
+            staggerIndex={3}
+            tone="green"
+            value={stats.activeCouriers}
+          />
+        </div>
+      ) : (
+        <SkeletonList count={4} grid label="Chargement des indicateurs…" />
+      )}
+      <Card aria-labelledby="admin-chart-title" as="section" className="admin-chart-panel" panel>
         <div className="admin-chart-panel__heading">
           <div>
             <h2 id="admin-chart-title">Commandes par statut</h2>
             <p>Sur la période choisie</p>
           </div>
         </div>
-        <div aria-label="Graphique des commandes par statut" className="admin-chart" role="img">
-          {byStatus.map(([status, value]) => (
-            <div className="admin-chart__column" key={status}>
-              <div
-                className="admin-chart__bar"
-                style={{ height: `${(value / max) * 100}%` }}
-                title={`${ORDER_STATUS_LABELS[status]} : ${value}`}
-              />
-              <span>
-                {ORDER_STATUS_LABELS[status]} ({value})
-              </span>
-            </div>
-          ))}
-          {!byStatus.length && <p>Aucune commande sur la période.</p>}
-        </div>
-      </section>
+        {byStatus.length ? (
+          <ol className="admin-bars">
+            {byStatus.map(([status, value], index) => (
+              <li key={status}>
+                <span className="admin-bars__label">{ORDER_STATUS_LABELS[status] ?? status}</span>
+                <span className="admin-bars__value">{value}</span>
+                <span aria-hidden="true" className="admin-bars__track">
+                  <span
+                    className={`admin-bars__fill admin-bars__fill--${ORDER_STATUS_TONES[status] ?? 'neutral'}`}
+                    style={{ '--lt-bar': value / max, '--lt-i': Math.min(index, 12) }}
+                  />
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <EmptyState
+            description="Changez de période pour voir l’activité."
+            illustration="orders"
+            title="Aucune commande sur la période"
+          />
+        )}
+      </Card>
       {stats?.topRestaurants?.length > 0 && (
         <>
           <h2 className="admin-subheading">Meilleurs restaurants</h2>
           <div className="admin-order-list">
-            {stats.topRestaurants.map((r) => (
+            {stats.topRestaurants.map((r, index) => (
               <article className="admin-order-row" key={r.restaurantId}>
+                <span className="admin-rank">{index + 1}</span>
                 <div className="admin-order-row__main">
                   <strong>{r.name}</strong>
                   <span>{r.orders} commande(s)</span>
@@ -241,6 +282,7 @@ function Dashboard({ stats, counts, period, setPeriod, onNavigate }) {
 
 export function AdminPage() {
   const routerNavigate = useNavigate();
+  const toast = useToast();
   const { logout } = useAuth();
   const [section, setSection] = useState('dashboard');
   const [period, setPeriod] = useState('today');
@@ -250,7 +292,7 @@ export function AdminPage() {
     unassigned: 0,
     pendingRestaurants: 0,
   });
-  const [feedback, setFeedback] = useState(null);
+  const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState(null);
   const [data, setData] = useState({});
   const [filters, setFilters] = useState({
@@ -269,8 +311,9 @@ export function AdminPage() {
   });
   const [settings, setSettings] = useState(null);
 
-  const show = (text, kind = 'success') => setFeedback({ text, kind });
-  const fail = useCallback((error) => setFeedback({ text: error.message, kind: 'error' }), []);
+  // Retours d'action en toasts (succes vert, erreur rouge).
+  const show = (text) => toast.success(text);
+  const fail = useCallback((error) => toast.error(error.message), [toast]);
 
   const loadCounts = useCallback(async () => {
     const [pendingUsers, unassigned, pendingRestaurants] = await Promise.all([
@@ -349,6 +392,7 @@ export function AdminPage() {
   }, [loadCounts]);
 
   async function act(action, success) {
+    setBusy(true);
     try {
       await action();
       show(success);
@@ -357,12 +401,12 @@ export function AdminPage() {
     } catch (error) {
       fail(error);
     }
+    setBusy(false);
     setDialog(null);
   }
 
   function navigate(sectionId) {
     setSection(sectionId);
-    setFeedback(null);
     setSelectedOrder(null);
   }
 
@@ -400,7 +444,7 @@ export function AdminPage() {
   const sectionTitle = sections.find((item) => item.id === section)?.label ?? 'Tableau de bord';
 
   return (
-    <main className="admin-app">
+    <main className="admin-app lt-app">
       <aside className="admin-sidebar">
         <a aria-label="LaTchopLaLa, accueil" className="admin-brand" href="/">
           <img alt="LaTchop Là Là" src="/latchoplala-logo.jpeg" />
@@ -418,12 +462,20 @@ export function AdminPage() {
               <Icon name={item.icon} size={19} />
               <span>{item.label}</span>
               {item.id === 'partners' && counts.pendingPartners + counts.pendingRestaurants > 0 && (
-                <span className="admin-nav__count">
+                <span
+                  className="admin-nav__count motion-safe:animate-lt-bump"
+                  key={counts.pendingPartners + counts.pendingRestaurants}
+                >
                   {counts.pendingPartners + counts.pendingRestaurants}
                 </span>
               )}
               {item.id === 'deliveries' && counts.unassigned > 0 && (
-                <span className="admin-nav__count">{counts.unassigned}</span>
+                <span
+                  className="admin-nav__count motion-safe:animate-lt-bump"
+                  key={counts.unassigned}
+                >
+                  {counts.unassigned}
+                </span>
               )}
             </button>
           ))}
@@ -472,16 +524,7 @@ export function AdminPage() {
           ))}
         </div>
 
-        <div className="admin-content">
-          {feedback && (
-            <p
-              className={`admin-feedback${feedback.kind === 'error' ? ' admin-feedback--error' : ''}`}
-              role={feedback.kind === 'error' ? 'alert' : 'status'}
-            >
-              {feedback.text}
-            </p>
-          )}
-
+        <PageTransition className="admin-content" key={section}>
           {section === 'dashboard' && (
             <Dashboard
               counts={counts}
@@ -527,9 +570,16 @@ export function AdminPage() {
                 </label>
                 <span className="admin-result-count">{data.orders?.length ?? 0} commande(s)</span>
               </div>
+              {!data.orders && <SkeletonList count={3} label="Chargement des commandes…" />}
               <div className="admin-order-list">
-                {data.orders?.map((order) => (
-                  <article className="admin-order-row" key={order.id}>
+                {data.orders?.map((order, index) => (
+                  <Card
+                    as="article"
+                    className="admin-order-row"
+                    key={order.id}
+                    padded={false}
+                    staggerIndex={index}
+                  >
                     <div className="admin-order-row__main">
                       <strong>Commande n° {order.number}</strong>
                       <span>
@@ -544,12 +594,16 @@ export function AdminPage() {
                     <Button onClick={() => openOrder(order)} variant="outline">
                       Voir le détail
                     </Button>
-                  </article>
+                  </Card>
                 ))}
                 {data.orders && !data.orders.length && (
-                  <div className="admin-empty">
-                    <h2>Aucune commande pour ce filtre</h2>
-                  </div>
+                  <Card panel>
+                    <EmptyState
+                      description="Choisissez un autre statut pour élargir la recherche."
+                      illustration="search"
+                      title="Aucune commande pour ce filtre"
+                    />
+                  </Card>
                 )}
               </div>
             </section>
@@ -591,9 +645,16 @@ export function AdminPage() {
                 </label>
               </div>
               <h2 className="admin-subheading">Comptes ({data.users?.length ?? 0})</h2>
+              {!data.users && <SkeletonList count={3} label="Chargement des comptes…" />}
               <div className="admin-order-list">
-                {data.users?.map((account) => (
-                  <article className="admin-order-row" key={account.id}>
+                {data.users?.map((account, index) => (
+                  <Card
+                    as="article"
+                    className="admin-order-row"
+                    key={account.id}
+                    padded={false}
+                    staggerIndex={index}
+                  >
                     <div className="admin-order-row__main">
                       <strong>{account.name}</strong>
                       <span>
@@ -632,6 +693,7 @@ export function AdminPage() {
                           </Button>
                         )}
                         <Button
+                          className="admin-danger-outline"
                           onClick={() => setDialog({ kind: 'deleteUser', account })}
                           variant="outline"
                         >
@@ -639,12 +701,16 @@ export function AdminPage() {
                         </Button>
                       </div>
                     )}
-                  </article>
+                  </Card>
                 ))}
                 {data.users && !data.users.length && (
-                  <div className="admin-empty admin-empty--compact">
-                    Aucun compte pour ce filtre.
-                  </div>
+                  <Card panel>
+                    <EmptyState
+                      description="Modifiez le statut ou le rôle pour voir d’autres comptes."
+                      illustration="search"
+                      title="Aucun compte pour ce filtre"
+                    />
+                  </Card>
                 )}
               </div>
 
@@ -667,9 +733,16 @@ export function AdminPage() {
                   </select>
                 </label>
               </div>
+              {!data.restaurants && <SkeletonList count={3} label="Chargement des restaurants…" />}
               <div className="admin-order-list">
-                {data.restaurants?.map((restaurant) => (
-                  <article className="admin-order-row" key={restaurant.id}>
+                {data.restaurants?.map((restaurant, index) => (
+                  <Card
+                    as="article"
+                    className="admin-order-row"
+                    key={restaurant.id}
+                    padded={false}
+                    staggerIndex={index}
+                  >
                     <div className="admin-order-row__main">
                       <strong>{restaurant.name}</strong>
                       <span>
@@ -717,7 +790,7 @@ export function AdminPage() {
                         </Button>
                       )}
                     </div>
-                  </article>
+                  </Card>
                 ))}
               </div>
             </section>
@@ -728,9 +801,16 @@ export function AdminPage() {
               <Heading eyebrow="Courses" title="Livraisons">
                 Si aucun livreur n’accepte une course, attribuez-la manuellement.
               </Heading>
+              {!data.deliveries && <SkeletonList count={3} label="Chargement des livraisons…" />}
               <div className="admin-order-list">
-                {data.deliveries?.map((delivery) => (
-                  <article className="admin-order-row" key={delivery.id}>
+                {data.deliveries?.map((delivery, index) => (
+                  <Card
+                    as="article"
+                    className="admin-order-row"
+                    key={delivery.id}
+                    padded={false}
+                    staggerIndex={index}
+                  >
                     <div className="admin-order-row__main">
                       <strong>Commande n° {delivery.order?.number}</strong>
                       <span>
@@ -748,6 +828,7 @@ export function AdminPage() {
                       {delivery.status === 'AVAILABLE' && (
                         <select
                           aria-label="Attribuer à un livreur"
+                          className="admin-assign-select"
                           defaultValue=""
                           onChange={(event) =>
                             event.target.value &&
@@ -787,12 +868,16 @@ export function AdminPage() {
                         </Button>
                       )}
                     </div>
-                  </article>
+                  </Card>
                 ))}
                 {data.deliveries && !data.deliveries.length && (
-                  <div className="admin-empty">
-                    <h2>Aucune livraison</h2>
-                  </div>
+                  <Card panel>
+                    <EmptyState
+                      description="Les courses des commandes acceptées apparaîtront ici."
+                      illustration="deliveries"
+                      title="Aucune livraison"
+                    />
+                  </Card>
                 )}
               </div>
             </section>
@@ -814,9 +899,16 @@ export function AdminPage() {
               >
                 Total dû aux restaurants : {formatXaf(data.dues?.totalDue)}
               </Heading>
+              {!data.payments && <SkeletonList count={3} label="Chargement des paiements…" />}
               <div className="admin-order-list">
-                {data.payments?.map((payment) => (
-                  <article className="admin-order-row" key={payment.id}>
+                {data.payments?.map((payment, index) => (
+                  <Card
+                    as="article"
+                    className="admin-order-row"
+                    key={payment.id}
+                    padded={false}
+                    staggerIndex={index}
+                  >
                     <div className="admin-order-row__main">
                       <strong>
                         Commande n° {payment.order?.number} · {payment.order?.restaurant?.name}
@@ -831,7 +923,9 @@ export function AdminPage() {
                           : ''}
                       </small>
                     </div>
-                    <StatusBadge kind={statusKind(payment.status)}>{payment.status}</StatusBadge>
+                    <StatusBadge kind={statusKind(payment.status)}>
+                      {PAYMENT_LABELS[payment.status] ?? payment.status}
+                    </StatusBadge>
                     <strong className="admin-order-row__amount">{formatXaf(payment.amount)}</strong>
                     {payment.status === 'SUCCEEDED' && payment.refundedAmount < payment.amount && (
                       <Button
@@ -841,12 +935,16 @@ export function AdminPage() {
                         Rembourser
                       </Button>
                     )}
-                  </article>
+                  </Card>
                 ))}
                 {data.payments && !data.payments.length && (
-                  <div className="admin-empty">
-                    <h2>Aucun paiement</h2>
-                  </div>
+                  <Card panel>
+                    <EmptyState
+                      description="Les transactions des clients apparaîtront ici."
+                      illustration="orders"
+                      title="Aucun paiement"
+                    />
+                  </Card>
                 )}
               </div>
             </section>
@@ -855,9 +953,16 @@ export function AdminPage() {
           {section === 'claims' && (
             <section>
               <Heading eyebrow="Service client" title="Réclamations" />
+              {!data.complaints && <SkeletonList count={3} label="Chargement des réclamations…" />}
               <div className="admin-order-list">
-                {data.complaints?.map((complaint) => (
-                  <article className="admin-order-row" key={complaint.id}>
+                {data.complaints?.map((complaint, index) => (
+                  <Card
+                    as="article"
+                    className="admin-order-row"
+                    key={complaint.id}
+                    padded={false}
+                    staggerIndex={index}
+                  >
                     <div className="admin-order-row__main">
                       <strong>Commande n° {complaint.order?.number ?? complaint.orderId}</strong>
                       <span>{complaint.message}</span>
@@ -885,12 +990,16 @@ export function AdminPage() {
                         {complaint.status === 'OPEN' ? 'Prendre en charge' : 'Clôturer'}
                       </Button>
                     )}
-                  </article>
+                  </Card>
                 ))}
                 {data.complaints && !data.complaints.length && (
-                  <div className="admin-empty">
-                    <h2>Aucune réclamation</h2>
-                  </div>
+                  <Card panel>
+                    <EmptyState
+                      description="Les réclamations des clients apparaîtront ici."
+                      illustration="generic"
+                      title="Aucune réclamation"
+                    />
+                  </Card>
                 )}
               </div>
             </section>
@@ -959,11 +1068,20 @@ export function AdminPage() {
                     value={promoForm.usageLimit}
                   />
                 </label>
-                <Button type="submit">Créer le code</Button>
+                <Button loading={busy} type="submit">
+                  Créer le code
+                </Button>
               </form>
+              {!data.promos && <SkeletonList count={3} label="Chargement des codes promo…" />}
               <div className="admin-order-list">
-                {data.promos?.map((promo) => (
-                  <article className="admin-order-row" key={promo.id}>
+                {data.promos?.map((promo, index) => (
+                  <Card
+                    as="article"
+                    className="admin-order-row"
+                    key={promo.id}
+                    padded={false}
+                    staggerIndex={index}
+                  >
                     <div className="admin-order-row__main">
                       <strong>{promo.code}</strong>
                       <span>
@@ -992,101 +1110,95 @@ export function AdminPage() {
                         Désactiver
                       </Button>
                     )}
-                  </article>
+                  </Card>
                 ))}
               </div>
             </section>
           )}
-        </div>
+        </PageTransition>
       </div>
 
       {selectedOrder && (
-        <div className="admin-dialog-backdrop">
-          <section
-            aria-labelledby="admin-order-detail-title"
-            aria-modal="true"
-            className="admin-dialog admin-order-detail"
-            role="dialog"
-          >
-            <div className="admin-dialog__heading">
-              <div>
-                <p className="admin-eyebrow">Détail de commande</p>
-                <h2 id="admin-order-detail-title">N° {selectedOrder.number}</h2>
-              </div>
-              <button
-                aria-label="Fermer le détail"
-                className="admin-icon-close"
-                onClick={() => setSelectedOrder(null)}
-                type="button"
-              >
-                <Icon name="close" size={20} />
-              </button>
+        <Modal
+          className="admin-order-detail"
+          description="Détail de commande"
+          footer={
+            <>
+              {selectedOrder.canCancel !== undefined &&
+                ['PENDING_PAYMENT', 'PAID'].includes(selectedOrder.status) && (
+                  <Button
+                    loading={busy}
+                    onClick={() =>
+                      act(
+                        () =>
+                          api(`/orders/${selectedOrder.id}/cancel`, { method: 'POST', body: {} }),
+                        'Commande annulée.',
+                      ).then(() => setSelectedOrder(null))
+                    }
+                    variant="danger"
+                  >
+                    Annuler la commande
+                  </Button>
+                )}
+              <Button onClick={() => setSelectedOrder(null)} variant="outline">
+                Fermer
+              </Button>
+            </>
+          }
+          onClose={() => setSelectedOrder(null)}
+          open
+          title={`Commande n° ${selectedOrder.number}`}
+        >
+          <dl className="admin-detail-list">
+            <div>
+              <dt>Restaurant</dt>
+              <dd>{selectedOrder.restaurant?.name}</dd>
             </div>
-            <dl className="admin-detail-list">
-              <div>
-                <dt>Restaurant</dt>
-                <dd>{selectedOrder.restaurant?.name}</dd>
-              </div>
-              <div>
-                <dt>Client</dt>
-                <dd>
-                  {selectedOrder.client?.name} · {selectedOrder.client?.phone}
-                </dd>
-              </div>
-              <div>
-                <dt>Statut</dt>
-                <dd>
-                  <StatusBadge kind={statusKind(selectedOrder.status)}>
-                    {ORDER_STATUS_LABELS[selectedOrder.status]}
-                  </StatusBadge>
-                </dd>
-              </div>
-              <div>
-                <dt>Livreur</dt>
-                <dd>{selectedOrder.delivery?.courier?.name ?? 'Non attribué'}</dd>
-              </div>
-              <div>
-                <dt>Adresse</dt>
-                <dd>{selectedOrder.deliveryAddress ?? 'Retrait au restaurant'}</dd>
-              </div>
-              <div>
-                <dt>Articles</dt>
-                <dd>{selectedOrder.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}</dd>
-              </div>
-              <div>
-                <dt>Historique</dt>
-                <dd>
-                  {selectedOrder.statusHistory
-                    ?.map(
-                      (h) => `${ORDER_STATUS_LABELS[h.status]} (${formatDateTime(h.createdAt)})`,
-                    )
-                    .join(' → ')}
-                </dd>
-              </div>
-              <div>
-                <dt>Total</dt>
-                <dd>{formatXaf(selectedOrder.total)}</dd>
-              </div>
-            </dl>
-            {selectedOrder.canCancel !== undefined &&
-              ['PENDING_PAYMENT', 'PAID'].includes(selectedOrder.status) && (
-                <Button
-                  onClick={() =>
-                    act(
-                      () => api(`/orders/${selectedOrder.id}/cancel`, { method: 'POST', body: {} }),
-                      'Commande annulée.',
-                    ).then(() => setSelectedOrder(null))
-                  }
-                  variant="danger"
-                >
-                  Annuler la commande
-                </Button>
-              )}
-            <Button onClick={() => setSelectedOrder(null)} variant="outline">
-              Fermer
-            </Button>
-          </section>
-        </div>
+            <div>
+              <dt>Client</dt>
+              <dd>
+                {selectedOrder.client?.name} · {selectedOrder.client?.phone}
+              </dd>
+            </div>
+            <div>
+              <dt>Statut</dt>
+              <dd>
+                <StatusBadge kind={statusKind(selectedOrder.status)}>
+                  {ORDER_STATUS_LABELS[selectedOrder.status]}
+                </StatusBadge>
+              </dd>
+            </div>
+            <div>
+              <dt>Livreur</dt>
+              <dd>{selectedOrder.delivery?.courier?.name ?? 'Non attribué'}</dd>
+            </div>
+            <div>
+              <dt>Adresse</dt>
+              <dd>{selectedOrder.deliveryAddress ?? 'Retrait au restaurant'}</dd>
+            </div>
+            <div>
+              <dt>Articles</dt>
+              <dd>{selectedOrder.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}</dd>
+            </div>
+            <div>
+              <dt>Historique</dt>
+              <dd>
+                <ol className="admin-history">
+                  {selectedOrder.statusHistory?.map((h) => (
+                    <li key={`${h.status}-${h.createdAt}`}>
+                      <strong>{ORDER_STATUS_LABELS[h.status]}</strong>
+                      <small>{formatDateTime(h.createdAt)}</small>
+                    </li>
+                  ))}
+                </ol>
+              </dd>
+            </div>
+            <div>
+              <dt>Total</dt>
+              <dd>{formatXaf(selectedOrder.total)}</dd>
+            </div>
+          </dl>
+        </Modal>
       )}
 
       {dialog?.kind === 'suspendUser' && (
@@ -1100,6 +1212,7 @@ export function AdminPage() {
               `${dialog.account.name} est suspendu.`,
             )
           }
+          busy={busy}
           title="Suspendre ce compte ?"
         />
       )}
@@ -1114,6 +1227,7 @@ export function AdminPage() {
               `${dialog.account.name} a été supprimé.`,
             )
           }
+          busy={busy}
           title="Supprimer ce compte ?"
         />
       )}
@@ -1129,6 +1243,7 @@ export function AdminPage() {
               'Remboursement effectué.',
             )
           }
+          busy={busy}
           title="Rembourser ce paiement ?"
         />
       )}

@@ -375,7 +375,7 @@ function Hero({ city, onCityChange, onQueryChange, onSearch, query }) {
         className="hero__image"
         decoding="async"
         fetchPriority="high"
-        src="https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1600&q=75"
+        src="/images/livreur-accueil.jpg"
       />
       <div className="hero__inner page-container">
         <div className="hero__copy">

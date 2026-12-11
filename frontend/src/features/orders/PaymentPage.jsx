@@ -5,7 +5,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AuthHeader, Footer } from '../catalog/LandingPage.jsx';
 import { api, formatXaf } from '../../shared/api/client.js';
+import { AnimatedCheck } from '../../shared/components/AnimatedCheck.jsx';
 import { Button } from '../../shared/components/Button.jsx';
+import { Icon } from '../../shared/components/Icon.jsx';
+import '../client/client.css';
 
 const SCENARIO_LABELS = {
   SUCCESS: 'Paiement réussi',
@@ -49,7 +52,9 @@ export function PaymentPage() {
   const [payment, setPayment] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const countdown = useCountdown(payment && ACTIVE.includes(payment.status) ? payment.expiresAt : null);
+  const countdown = useCountdown(
+    payment && ACTIVE.includes(payment.status) ? payment.expiresAt : null,
+  );
 
   useEffect(() => {
     Promise.all([api('/payments/config'), api(`/orders/${orderId}`)])
@@ -113,7 +118,7 @@ export function PaymentPage() {
   return (
     <>
       <AuthHeader onAuthClick={() => navigate('/connexion')} />
-      <main className="cart-page">
+      <main className="cart-page lt-app lt-page">
         <div className="page-container cart-page__container payment-page">
           {config?.demoBanner && (
             <p className="payment-demo-banner" role="note">
@@ -192,15 +197,27 @@ export function PaymentPage() {
                 Vous recevrez une demande de paiement sur votre téléphone. Ne communiquez jamais
                 votre code PIN : LaTchopLaLa ne vous le demandera jamais.
               </p>
-              <Button disabled={busy} type="submit">
+              <Button loading={busy} type="submit">
                 Payer {order ? formatXaf(order.total) : ''}
               </Button>
             </form>
           )}
 
           {payment && (
-            <section aria-live="polite" className={`payment-status payment-status--${payment.status.toLowerCase()}`}>
-              <h2>{STATUS_LABELS[payment.status] ?? payment.status}</h2>
+            <section
+              aria-live="polite"
+              className={`payment-status payment-status--${payment.status.toLowerCase()}`}
+            >
+              <div className="payment-status__heading">
+                {succeeded ? (
+                  <AnimatedCheck size={48} />
+                ) : (
+                  <span aria-hidden="true" className="payment-status__icon">
+                    <Icon name={failed ? 'alert' : 'clock'} size={24} />
+                  </span>
+                )}
+                <h2>{STATUS_LABELS[payment.status] ?? payment.status}</h2>
+              </div>
               <dl>
                 <div>
                   <dt>Référence</dt>
@@ -208,7 +225,13 @@ export function PaymentPage() {
                 </div>
                 <div>
                   <dt>Opérateur</dt>
-                  <dd>{payment.provider === 'orange' ? 'Orange Money' : payment.provider === 'mtn' ? 'MTN MoMo' : 'Simulé'}</dd>
+                  <dd>
+                    {payment.provider === 'orange'
+                      ? 'Orange Money'
+                      : payment.provider === 'mtn'
+                        ? 'MTN MoMo'
+                        : 'Simulé'}
+                  </dd>
                 </div>
                 {payment.phoneNumber && (
                   <div>
@@ -230,12 +253,13 @@ export function PaymentPage() {
                   </p>
                   {payment.pending && (
                     <p className="cart-summary__note">
-                      L’opérateur n’a pas encore répondu. Actualisez dans quelques instants ou annulez.
+                      L’opérateur n’a pas encore répondu. Actualisez dans quelques instants ou
+                      annulez.
                     </p>
                   )}
                   {countdown && <p className="payment-status__timer">Expire dans {countdown}</p>}
                   <div className="mock-payment__actions">
-                    <Button disabled={busy} onClick={confirm}>
+                    <Button loading={busy} onClick={confirm}>
                       J’ai validé sur mon téléphone
                     </Button>
                     {payment.pending && (

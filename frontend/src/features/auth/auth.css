@@ -1,0 +1,203 @@
+/* Pages d'authentification (connexion, inscriptions, mot de passe oublie, reinitialisation).
+   Styles et animations uniquement ; s'appuie sur les tokens (src/shared/styles/tokens.css).
+   Le fond photo est defini dans src/shared/styles/ui.css (.auth-main). */
+
+/* ---------- Carte : entree en fondu + leger zoom ---------- */
+.auth-main .auth-card {
+  border-color: rgb(255 255 255 / 80%);
+  border-radius: 20px;
+  box-shadow:
+    0 24px 60px rgb(23 61 32 / 14%),
+    0 2px 8px rgb(23 61 32 / 6%);
+  animation: auth-card-in var(--lt-duration-slow) var(--lt-ease-out) both;
+}
+.auth-main .auth-card h1 {
+  color: rgb(var(--lt-green-dark));
+}
+/* Contenu de la carte : apparition decalee (titre, intro, formulaire) */
+.auth-main .auth-card > * {
+  animation: lt-fade-up var(--lt-duration-slow) var(--lt-ease-out) both;
+}
+.auth-main .auth-card > :nth-child(2) {
+  animation-delay: 50ms;
+}
+.auth-main .auth-card > :nth-child(3) {
+  animation-delay: 100ms;
+}
+.auth-main .auth-card > :nth-child(n + 4) {
+  animation-delay: 150ms;
+}
+@keyframes auth-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Choix de l'espace : grille 2 x 2 equilibree ---------- */
+.auth-main .auth-profile__options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-color: rgb(var(--lt-line));
+  background: rgb(var(--lt-page));
+}
+.auth-main .auth-profile__option {
+  transition:
+    color var(--lt-duration-fast) var(--lt-ease-out),
+    background-color var(--lt-duration-base) var(--lt-ease-out),
+    border-color var(--lt-duration-base) var(--lt-ease-out),
+    box-shadow var(--lt-duration-base) var(--lt-ease-out),
+    transform var(--lt-duration-fast) var(--lt-ease-out);
+}
+.auth-main .auth-profile__option:active {
+  transform: scale(0.97);
+}
+.auth-main .auth-profile__option.is-selected {
+  border-color: rgb(var(--lt-green) / 45%);
+  color: rgb(var(--lt-green-dark));
+  box-shadow: 0 3px 10px rgb(23 61 32 / 10%);
+}
+
+/* ---------- Champs : focus orange, erreur rouge ---------- */
+.auth-main .auth-field__control {
+  border-color: rgb(var(--lt-field-border));
+  transition:
+    border-color var(--lt-duration-base) var(--lt-ease-out),
+    box-shadow var(--lt-duration-base) var(--lt-ease-out);
+}
+.auth-main .auth-field__control:hover {
+  border-color: rgb(var(--lt-muted));
+}
+.auth-main .auth-field__control:focus-within {
+  border-color: rgb(var(--lt-orange-ink));
+  box-shadow: 0 0 0 3px rgb(var(--lt-orange) / 22%);
+}
+.auth-main .auth-field__control--error,
+.auth-main .auth-field__control--error:hover {
+  border-color: rgb(var(--lt-danger));
+}
+.auth-main .auth-field__control--error:focus-within {
+  border-color: rgb(var(--lt-danger));
+  box-shadow: 0 0 0 3px rgb(var(--lt-danger) / 16%);
+}
+.auth-main .auth-field__error {
+  color: rgb(var(--lt-danger));
+  animation: lt-fade-up var(--lt-duration-base) var(--lt-ease-out) both;
+}
+.auth-main .auth-field__prefix {
+  color: rgb(var(--lt-green-dark));
+}
+.auth-main .auth-password-toggle {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  margin-right: 4px;
+  transition:
+    color var(--lt-duration-fast) var(--lt-ease-out),
+    background-color var(--lt-duration-fast) var(--lt-ease-out);
+}
+.auth-main .auth-password-toggle:hover {
+  color: rgb(var(--lt-green-dark));
+  background: rgb(var(--lt-green-soft));
+}
+.auth-main .auth-profile__option:focus-visible,
+.auth-main .auth-password-toggle:focus-visible,
+.auth-main .auth-terms input:focus-visible {
+  outline-color: rgb(var(--lt-orange-ink));
+}
+.auth-main .auth-terms input {
+  accent-color: rgb(var(--lt-green-dark));
+}
+
+/* ---------- Bouton principal : fleche qui glisse au survol ---------- */
+.auth-main .auth-submit svg {
+  transition: transform var(--lt-duration-base) var(--lt-ease-out);
+}
+.auth-main .auth-submit:hover:not(:disabled) svg {
+  transform: translateX(4px);
+}
+
+/* ---------- Messages : icone, entree douce, leger tremblement en cas d'erreur ---------- */
+.auth-main .auth-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-radius: var(--lt-radius-card);
+  animation: lt-fade-up var(--lt-duration-base) var(--lt-ease-out) both;
+}
+.auth-main .auth-feedback--error {
+  border-color: rgb(var(--lt-danger) / 30%);
+  color: rgb(var(--lt-danger));
+  background: rgb(var(--lt-danger-soft));
+  animation:
+    lt-fade-up var(--lt-duration-base) var(--lt-ease-out) both,
+    auth-shake var(--lt-duration-slow) var(--lt-ease-out) var(--lt-duration-base);
+}
+.auth-main .auth-feedback--success {
+  border-color: rgb(var(--lt-green) / 35%);
+  color: rgb(var(--lt-green-dark));
+  background: rgb(var(--lt-green-soft));
+}
+.auth-feedback__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+@keyframes auth-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-5px);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+  75% {
+    transform: translateX(-2px);
+  }
+}
+
+/* ---------- Liens ---------- */
+.auth-main .auth-card__switch a,
+.auth-main .auth-terms a,
+.auth-main .auth-form__forgot a,
+.auth-main .auth-link-button {
+  color: rgb(var(--lt-green-dark));
+  transition: color var(--lt-duration-fast) var(--lt-ease-out);
+}
+.auth-main .auth-card__switch a:hover,
+.auth-main .auth-form__forgot a:hover,
+.auth-main .auth-link-button:hover:not(:disabled) {
+  color: rgb(var(--lt-orange-ink));
+}
+.auth-main .auth-link-button {
+  min-height: 44px;
+  font-weight: 700;
+}
+
+/* ---------- Ecrans de confirmation ---------- */
+.auth-main .auth-pending .auth-feedback {
+  justify-content: center;
+  text-align: left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-main .auth-card,
+  .auth-main .auth-card > *,
+  .auth-main .auth-card > :nth-child(n),
+  .auth-main .auth-field__error,
+  .auth-main .auth-feedback,
+  .auth-main .auth-feedback--error {
+    animation: lt-fade-in var(--lt-duration-fast) linear both;
+    animation-delay: 0ms;
+  }
+  .auth-main .auth-profile__option:active,
+  .auth-main .auth-submit:hover:not(:disabled) svg {
+    transform: none;
+  }
+}

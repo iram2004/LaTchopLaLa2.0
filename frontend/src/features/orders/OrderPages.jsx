@@ -5,7 +5,16 @@ import { AuthHeader, Footer } from '../catalog/LandingPage.jsx';
 import { useCart } from '../cart/CartContext.jsx';
 import { api, formatDateTime, formatXaf } from '../../shared/api/client.js';
 import { Button } from '../../shared/components/Button.jsx';
+import { Card } from '../../shared/components/Card.jsx';
+import { EmptyState } from '../../shared/components/EmptyState.jsx';
 import { Icon } from '../../shared/components/Icon.jsx';
+import { Modal } from '../../shared/components/Modal.jsx';
+import { ProgressSteps } from '../../shared/components/ProgressSteps.jsx';
+import { SkeletonList } from '../../shared/components/Skeleton.jsx';
+import { ORDER_STATUS_TONES, StatusBadge } from '../../shared/components/StatusBadge.jsx';
+import { staggerProps } from '../../shared/components/stagger.js';
+import { useToast } from '../../shared/components/Toast.jsx';
+import '../client/client.css';
 import { usePolling } from '../../shared/hooks/usePolling.js';
 import {
   DELIVERY_STATUS_LABELS,
@@ -21,7 +30,7 @@ function Shell({ children }) {
       <AuthHeader
         onAuthClick={(intent) => navigate(intent === 'signup' ? '/inscription' : '/connexion')}
       />
-      <main className="cart-page">
+      <main className="cart-page lt-app lt-page">
         <div className="page-container cart-page__container">{children}</div>
       </main>
       <Footer />
@@ -30,11 +39,10 @@ function Shell({ children }) {
 }
 
 function StatusPill({ status }) {
-  const failed = FINAL_FAILURE_STATUSES.includes(status);
   return (
-    <span className={`order-pill${failed ? ' order-pill--danger' : ''}`}>
+    <StatusBadge className="order-pill" tone={ORDER_STATUS_TONES[status] ?? 'neutral'}>
       {ORDER_STATUS_LABELS[status] ?? status}
-    </span>
+    </StatusBadge>
   );
 }
 
@@ -84,7 +92,7 @@ export function MockPaymentPage() {
           </p>
         )}
         <div className="mock-payment__actions">
-          <Button disabled={busy || !ref} onClick={() => confirm('SUCCEEDED')}>
+          <Button disabled={!ref} loading={busy} onClick={() => confirm('SUCCEEDED')}>
             Simuler un paiement réussi
           </Button>
           <Button disabled={busy || !ref} onClick={() => confirm('FAILED')} variant="outline">
@@ -97,20 +105,26 @@ export function MockPaymentPage() {
 }
 
 function ReviewForm({ orderId, onDone }) {
+  const toast = useToast();
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [error, setError] = useState('');
+  const [sending, setSending] = useState(false);
 
   async function submit(event) {
     event.preventDefault();
+    setSending(true);
     try {
       await api(`/orders/${orderId}/review`, {
         method: 'POST',
         body: { rating, ...(comment.trim() && { comment: comment.trim() }) },
       });
+      toast.success('Merci ! Votre avis est publié.');
       onDone();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setSending(false);
     }
   }
 
@@ -144,7 +158,9 @@ function ReviewForm({ orderId, onDone }) {
           {error}
         </p>
       )}
-      <Button type="submit">Publier mon avis</Button>
+      <Button loading={sending} type="submit">
+        Publier mon avis
+      </Button>
     </form>
   );
 }
@@ -154,9 +170,12 @@ export function OrderTrackingPage() {
   const { orderId } = useParams();
   const navigate = useNavigate();
   const { refresh: refreshCart } = useCart();
+  const toast = useToast();
   const [order, setOrder] = useState(null);
+  // Erreur de chargement (rafraichissement 5 s) ; les erreurs d'action passent en toast.
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -174,24 +193,29 @@ export function OrderTrackingPage() {
   usePolling(load, 5000, !finished || !order);
 
   async function cancel() {
-    if (!window.confirm('Annuler cette commande ? Si elle est payée, elle sera remboursée.'))
-      return;
+    setBusy(true);
     try {
       await api(`/orders/${orderId}/cancel`, { method: 'POST', body: {} });
-      setMessage('Commande annulée.');
+      toast.success('Commande annulée.');
       load();
     } catch (err) {
-      setError(err.message);
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+      setConfirmCancel(false);
     }
   }
 
   async function reorder() {
+    setBusy(true);
     try {
       await api(`/orders/${orderId}/reorder`, { method: 'POST', body: { confirmReplace: true } });
       await refreshCart();
       navigate('/cart');
     } catch (err) {
-      setError(err.message);
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -202,9 +226,18 @@ export function OrderTrackingPage() {
   if (!order) {
     return (
       <Shell>
-        <p className="restaurant-feedback" role={error ? 'alert' : 'status'}>
-          {error || 'Chargement de la commande…'}
-        </p>
+        {error ? (
+          <Card panel>
+            <EmptyState
+              action={<Button href="/commandes">Voir mes commandes</Button>}
+              description={error}
+              illustration="orders"
+              title="Commande indisponible"
+            />
+          </Card>
+        ) : (
+          <SkeletonList count={3} label="Chargement de la commande…" />
+        )}
       </Shell>
     );
   }
@@ -215,6 +248,13 @@ export function OrderTrackingPage() {
   const historyAt = Object.fromEntries(
     (order.statusHistory ?? []).map((h) => [h.status, h.createdAt]),
   );
+  // Etape courante : la plus avancee deja atteinte (frise qui se remplit jusqu'a elle).
+  const currentStep = steps.reduce((last, step, index) => (reached.has(step) ? index : last), 0);
+  const trackingSteps = steps.map((step) => ({
+    id: step,
+    label: ORDER_STATUS_LABELS[step],
+    meta: historyAt[step] ? formatDateTime(historyAt[step]) : undefined,
+  }));
 
   return (
     <Shell>
@@ -235,11 +275,6 @@ export function OrderTrackingPage() {
         <StatusPill status={order.status} />
       </div>
 
-      {message && (
-        <p className="cart-feedback cart-feedback--success" role="status">
-          {message}
-        </p>
-      )}
       {error && (
         <p className="cart-feedback cart-feedback--error" role="alert">
           {error}
@@ -268,7 +303,13 @@ export function OrderTrackingPage() {
       {order.delivery?.confirmationCode && !['DELIVERED'].includes(order.status) && (
         <div className="order-code">
           <span>Code de livraison à donner au livreur</span>
-          <strong>{order.delivery.confirmationCode}</strong>
+          <strong aria-label={order.delivery.confirmationCode.split('').join(' ')}>
+            {order.delivery.confirmationCode.split('').map((digit, index) => (
+              <span aria-hidden="true" className="order-code__digit" key={index}>
+                {digit}
+              </span>
+            ))}
+          </strong>
           <small>Ne le communiquez qu’à la remise de votre commande.</small>
         </div>
       )}
@@ -277,17 +318,14 @@ export function OrderTrackingPage() {
         <section className="cart-items">
           <h2>Suivi</h2>
           {!FINAL_FAILURE_STATUSES.includes(order.status) && (
-            <ol className="order-steps">
-              {steps.map((step) => (
-                <li className={reached.has(step) ? 'is-done' : ''} key={step}>
-                  <span aria-hidden="true" className="order-steps__dot">
-                    {reached.has(step) ? <Icon name="check" size={14} /> : null}
-                  </span>
-                  <span>{ORDER_STATUS_LABELS[step]}</span>
-                  {historyAt[step] && <small>{formatDateTime(historyAt[step])}</small>}
-                </li>
-              ))}
-            </ol>
+            <div className="order-tracking">
+              <ProgressSteps
+                currentIndex={currentStep}
+                finished={['DELIVERED', 'COLLECTED'].includes(order.status)}
+                label="Étapes de la commande"
+                steps={trackingSteps}
+              />
+            </div>
           )}
           {order.delivery && (
             <p className="order-delivery">
@@ -346,7 +384,11 @@ export function OrderTrackingPage() {
             {order.paymentMethod === 'CASH' ? 'Paiement à la livraison' : 'Paiement en ligne'}
           </p>
           {order.canCancel && (
-            <Button onClick={cancel} variant="outline">
+            <Button
+              className="order-cancel-button"
+              onClick={() => setConfirmCancel(true)}
+              variant="outline"
+            >
               Annuler la commande
             </Button>
           )}
@@ -358,12 +400,28 @@ export function OrderTrackingPage() {
             'REFUSED',
             'REFUNDED',
           ].includes(order.status) && (
-            <Button onClick={reorder} variant="secondary">
+            <Button loading={busy} onClick={reorder} variant="secondary">
               Commander à nouveau
             </Button>
           )}
         </aside>
       </div>
+      <Modal
+        description="Si elle est payée, elle sera remboursée automatiquement."
+        footer={
+          <>
+            <Button onClick={() => setConfirmCancel(false)} variant="outline">
+              Garder ma commande
+            </Button>
+            <Button loading={busy} onClick={cancel} variant="danger">
+              Annuler la commande
+            </Button>
+          </>
+        }
+        onClose={() => setConfirmCancel(false)}
+        open={confirmCancel}
+        title="Annuler cette commande ?"
+      />
     </Shell>
   );
 }
@@ -397,17 +455,21 @@ export function OrdersHistoryPage() {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Chargement…</p>}
+      {!data && !error && <SkeletonList count={4} label="Chargement de vos commandes…" />}
       {data && data.items.length === 0 && (
-        <section className="cart-empty">
-          <h2>Aucune commande pour le moment</h2>
-          <Button href="/restaurants">Explorer les restaurants</Button>
-        </section>
+        <Card panel>
+          <EmptyState
+            action={<Button href="/restaurants">Explorer les restaurants</Button>}
+            description="Vos commandes passées et en cours apparaîtront ici."
+            illustration="orders"
+            title="Aucune commande pour le moment"
+          />
+        </Card>
       )}
       {data && data.items.length > 0 && (
         <ul className="orders-list">
-          {data.items.map((order) => (
-            <li key={order.id}>
+          {data.items.map((order, index) => (
+            <li key={order.id} {...staggerProps(index)}>
               <Link className="orders-list__item" to={`/commandes/${order.id}`}>
                 <span>
                   <strong>{order.restaurant?.name}</strong>

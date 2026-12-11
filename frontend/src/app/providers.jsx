@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { CartProvider } from '../features/cart/CartContext.jsx';
+import { ToastProvider } from '../shared/components/Toast.jsx';
 import {
   api,
   clearSession,
@@ -112,7 +113,9 @@ export function RoleGate({ role, children }) {
 export function Providers({ children }) {
   return (
     <AuthProvider>
-      <CartProvider>{children}</CartProvider>
+      <CartProvider>
+        <ToastProvider>{children}</ToastProvider>
+      </CartProvider>
     </AuthProvider>
   );
 }

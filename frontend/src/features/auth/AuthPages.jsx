@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../shared/api/client.js';
 import { roleDestinations, useAuth } from '../../app/providers.jsx';
+import { AnimatedCheck } from '../../shared/components/AnimatedCheck.jsx';
 import { Button } from '../../shared/components/Button.jsx';
 import { Icon } from '../../shared/components/Icon.jsx';
 import { AuthHeader, Footer } from '../catalog/LandingPage.jsx';
+import './auth.css';
 
 const profiles = [
   { value: 'client', label: 'Client', destination: '/' },
@@ -132,7 +134,10 @@ function Feedback({ children, kind = 'error' }) {
       className={`auth-feedback auth-feedback--${kind}`}
       role={kind === 'error' ? 'alert' : 'status'}
     >
-      {children}
+      <span aria-hidden="true" className="auth-feedback__icon">
+        {kind === 'success' ? <AnimatedCheck size={20} /> : <Icon name="alert" size={18} />}
+      </span>
+      <span>{children}</span>
     </p>
   );
 }
@@ -166,7 +171,7 @@ function AuthShell({ title, description, children, compact = false }) {
           navigate(destination === 'signup' ? '/inscription' : '/connexion')
         }
       />
-      <main className="auth-main">
+      <main className="auth-main lt-app">
         <section
           aria-labelledby="auth-title"
           className={`auth-card${compact ? ' auth-card--compact' : ''}`}
@@ -266,9 +271,9 @@ export function LoginPage() {
           <Link to="/mot-de-passe-oublie">Mot de passe oublié ?</Link>
         </div>
         {message && <Feedback>{message}</Feedback>}
-        <Button className="auth-submit" disabled={submitting} type="submit">
-          {submitting ? 'Connexion en cours…' : 'Se connecter'}
-          {!submitting && <Icon name="arrowRight" size={18} />}
+        <Button className="auth-submit" loading={submitting} type="submit">
+          Se connecter
+          <Icon name="arrowRight" size={18} />
         </Button>
       </form>
       <p className="auth-card__switch">
@@ -463,9 +468,9 @@ export function RegisterPage() {
           </p>
         )}
         {message && <Feedback kind={success ? 'success' : 'error'}>{message}</Feedback>}
-        <Button className="auth-submit" disabled={submitting} type="submit">
-          {submitting ? 'Création en cours…' : 'Créer mon compte'}
-          {!submitting && <Icon name="arrowRight" size={18} />}
+        <Button className="auth-submit" loading={submitting} type="submit">
+          Créer mon compte
+          <Icon name="arrowRight" size={18} />
         </Button>
       </form>
 
@@ -588,6 +593,7 @@ export function PartnerRegisterPage({ role }) {
     >
       {success ? (
         <div className="auth-pending">
+          <AnimatedCheck size={64} />
           <Feedback kind="success">{message}</Feedback>
           <p className="auth-pending__hint">
             Un administrateur va vérifier votre demande. Vous pourrez vous connecter dès que votre
@@ -665,8 +671,8 @@ export function PartnerRegisterPage({ role }) {
           </div>
           {errors.acceptedTerms && <p className="auth-field__error">{errors.acceptedTerms}</p>}
           {message && <Feedback>{message}</Feedback>}
-          <Button className="auth-submit" disabled={submitting} type="submit">
-            {submitting ? 'Envoi…' : 'Envoyer ma demande'}
+          <Button className="auth-submit" loading={submitting} type="submit">
+            Envoyer ma demande
           </Button>
         </form>
       )}
@@ -763,7 +769,7 @@ export function ForgotPasswordPage() {
             value={email}
           />
           {message && <Feedback kind={kind}>{message}</Feedback>}
-          <Button className="auth-submit" disabled={busy} type="submit">
+          <Button className="auth-submit" loading={busy} type="submit">
             Recevoir un code
           </Button>
         </form>
@@ -780,7 +786,7 @@ export function ForgotPasswordPage() {
             value={code}
           />
           {message && <Feedback kind={kind}>{message}</Feedback>}
-          <Button className="auth-submit" disabled={busy} type="submit">
+          <Button className="auth-submit" loading={busy} type="submit">
             Vérifier le code
           </Button>
           <button
@@ -843,6 +849,7 @@ export function ResetPasswordPage() {
     >
       {done ? (
         <div className="auth-pending">
+          <AnimatedCheck size={64} />
           <Feedback kind="success">Mot de passe modifié. Vous pouvez vous connecter.</Feedback>
           <Link className="button button--primary" to="/connexion">
             Se connecter

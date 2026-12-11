@@ -1,0 +1,744 @@
+/* Composants partages des interfaces internes (prefixe lt-).
+   Regles : valeurs issues de tokens.css ; seules transform et opacity sont animees
+   (sauf transitions de couleur des badges) ; prefers-reduced-motion respecte en fin de fichier. */
+
+/* ---------- Coque des interfaces internes ---------- */
+.lt-app {
+  min-height: 100vh;
+  color: rgb(var(--lt-ink));
+  background: rgb(var(--lt-page));
+}
+
+/* Boutons existants (.button) : appui, focus visible, chargement. Limite a .lt-app
+   pour ne pas modifier la landing page. */
+.lt-app .button {
+  transition:
+    background-color var(--lt-duration-fast) var(--lt-ease-out),
+    border-color var(--lt-duration-fast) var(--lt-ease-out),
+    color var(--lt-duration-fast) var(--lt-ease-out),
+    transform var(--lt-duration-fast) var(--lt-ease-out);
+}
+.lt-app .button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.lt-app .button:focus-visible,
+.lt-app :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 3px solid rgb(var(--lt-orange-ink));
+  outline-offset: 2px;
+}
+.lt-app .button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
+}
+
+.button.is-loading,
+.lt-app .button.is-loading:disabled {
+  position: relative;
+  cursor: progress;
+  opacity: 1;
+  pointer-events: none;
+}
+.button.is-loading > .lt-button__label {
+  opacity: 0;
+}
+.button.is-loading > .lt-spinner {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+.lt-spinner {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 999px;
+  animation: lt-spin 700ms linear infinite;
+}
+
+/* ---------- Entree des pages et listes echelonnees ---------- */
+.lt-page {
+  animation: lt-fade-up var(--lt-duration-slow) var(--lt-ease-out) both;
+}
+
+/* Chaque element recoit --lt-i (0 a 11) ; au-dela, pas de delai. */
+.lt-stagger-item {
+  animation: lt-fade-up var(--lt-duration-slow) var(--lt-ease-out) both;
+  animation-delay: calc(var(--lt-i, 0) * var(--lt-stagger));
+}
+
+/* ---------- Carte ---------- */
+.lt-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgb(var(--lt-line));
+  border-radius: var(--lt-radius-card);
+  background: rgb(var(--lt-surface));
+  box-shadow: var(--lt-shadow-card);
+}
+.lt-card--panel {
+  border-radius: var(--lt-radius-panel);
+}
+.lt-card--padded {
+  padding: 20px;
+}
+
+/* Bande coloree en haut des cartes importantes */
+.lt-card[data-accent]::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  content: '';
+}
+.lt-card[data-accent='orange']::before {
+  background: rgb(var(--lt-orange));
+}
+.lt-card[data-accent='green']::before {
+  background: var(--lt-gradient-header);
+}
+.lt-card[data-accent='danger']::before {
+  background: rgb(var(--lt-danger));
+}
+
+/* Survol : l'ombre haute est un calque dont on anime seulement l'opacite. */
+.lt-card--interactive {
+  cursor: pointer;
+  transition: transform var(--lt-duration-fast) var(--lt-ease-out);
+}
+.lt-card--interactive::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--lt-shadow-card-hover);
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--lt-duration-fast) var(--lt-ease-out);
+}
+.lt-card--interactive:hover {
+  transform: translateY(-2px);
+}
+.lt-card--interactive:hover::after {
+  opacity: 1;
+}
+.lt-card--interactive:active {
+  transform: translateY(0) scale(0.99);
+}
+
+/* Nouvelle commande : la bordure pulse (alerte visuelle, jamais uniquement sonore). */
+.lt-alert-pulse {
+  position: relative;
+  animation: lt-fade-up var(--lt-duration-slow) var(--lt-ease-out) both;
+}
+.lt-alert-pulse::before {
+  position: absolute;
+  inset: -2px;
+  z-index: 0;
+  border: 2px solid rgb(var(--lt-orange));
+  border-radius: inherit;
+  content: '';
+  pointer-events: none;
+  animation: lt-ring-pulse 1.6s var(--lt-ease-out) infinite;
+}
+
+/* ---------- Badge de statut (icone + texte + couleur) ---------- */
+.lt-badge {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition:
+    background-color var(--lt-duration-base) var(--lt-ease-out),
+    color var(--lt-duration-base) var(--lt-ease-out),
+    border-color var(--lt-duration-base) var(--lt-ease-out);
+}
+.lt-badge--success {
+  color: rgb(var(--lt-green-dark));
+  background: rgb(var(--lt-green-soft));
+  border-color: rgb(var(--lt-green) / 30%);
+}
+.lt-badge--pending {
+  color: rgb(var(--lt-orange-ink));
+  background: rgb(var(--lt-orange-soft));
+  border-color: rgb(var(--lt-orange) / 35%);
+}
+.lt-badge--danger {
+  color: rgb(var(--lt-danger));
+  background: rgb(var(--lt-danger-soft));
+  border-color: rgb(var(--lt-danger) / 25%);
+}
+.lt-badge--neutral {
+  color: rgb(var(--lt-muted));
+  background: rgb(var(--lt-page));
+  border-color: rgb(var(--lt-line));
+}
+
+/* ---------- Squelettes de chargement ---------- */
+.lt-skeleton {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgb(var(--lt-line) / 70%);
+}
+.lt-skeleton::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 65%), transparent);
+  content: '';
+  transform: translateX(-100%);
+  animation: lt-shimmer 1.3s ease-in-out infinite;
+}
+.lt-skeleton-stack {
+  display: grid;
+  gap: 10px;
+}
+.lt-skeleton-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+}
+
+/* ---------- Toasts ---------- */
+.lt-toast-region {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 80;
+  display: grid;
+  width: min(380px, calc(100vw - 32px));
+  gap: 10px;
+  pointer-events: none;
+}
+.lt-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 14px 14px 16px;
+  border: 1px solid rgb(var(--lt-line));
+  border-left: 4px solid rgb(var(--lt-green));
+  border-radius: var(--lt-radius-card);
+  color: rgb(var(--lt-ink));
+  background: rgb(var(--lt-surface));
+  box-shadow: var(--lt-shadow-modal);
+  pointer-events: auto;
+  animation: lt-toast-in var(--lt-duration-base) var(--lt-ease-out) both;
+}
+.lt-toast--error {
+  border-left-color: rgb(var(--lt-danger));
+}
+.lt-toast--info {
+  border-left-color: rgb(var(--lt-orange));
+}
+.lt-toast.is-leaving {
+  animation: lt-toast-out var(--lt-duration-base) var(--lt-ease-out) both;
+}
+.lt-toast__icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 999px;
+  color: rgb(var(--lt-green-dark));
+  background: rgb(var(--lt-green-soft));
+}
+.lt-toast--error .lt-toast__icon {
+  color: rgb(var(--lt-danger));
+  background: rgb(var(--lt-danger-soft));
+}
+.lt-toast--info .lt-toast__icon {
+  color: rgb(var(--lt-orange-ink));
+  background: rgb(var(--lt-orange-soft));
+}
+.lt-toast__text {
+  flex: 1;
+  margin: 3px 0 0;
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+.lt-toast__close {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  place-items: center;
+  margin: -10px -8px -10px 0;
+  border: 0;
+  border-radius: 999px;
+  color: rgb(var(--lt-muted));
+  background: transparent;
+  cursor: pointer;
+}
+.lt-toast__close:hover {
+  background: rgb(var(--lt-page));
+}
+
+/* Coche animee de validation */
+.lt-check {
+  display: inline-grid;
+  place-items: center;
+  animation: lt-pop var(--lt-duration-slow) var(--lt-ease-out) both;
+}
+
+/* ---------- Etat vide ---------- */
+.lt-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 36px 20px;
+  text-align: center;
+}
+.lt-empty__art {
+  width: 132px;
+  height: auto;
+  margin-bottom: 6px;
+}
+.lt-empty__title {
+  margin: 0;
+  color: rgb(var(--lt-green-dark));
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+.lt-empty__text {
+  max-width: 42ch;
+  margin: 0;
+  color: rgb(var(--lt-muted));
+  line-height: 1.5;
+}
+.lt-empty__action {
+  margin-top: 6px;
+}
+
+/* ---------- Indicateur (StatCard) ---------- */
+.lt-stat {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.lt-stat__icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 12px;
+}
+.lt-stat__icon--orange {
+  color: rgb(var(--lt-orange-ink));
+  background: rgb(var(--lt-orange-soft));
+}
+.lt-stat__icon--green {
+  color: rgb(var(--lt-green-dark));
+  background: rgb(var(--lt-green-soft));
+}
+.lt-stat__icon--danger {
+  color: rgb(var(--lt-danger));
+  background: rgb(var(--lt-danger-soft));
+}
+.lt-stat__label {
+  margin: 0;
+  color: rgb(var(--lt-muted));
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.lt-stat__value {
+  display: block;
+  margin-top: 2px;
+  color: rgb(var(--lt-ink));
+  font-size: clamp(1.5rem, 2.4vw, 1.9rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.lt-stat__hint {
+  margin: 4px 0 0;
+  color: rgb(var(--lt-muted));
+  font-size: 0.8rem;
+}
+
+/* ---------- Avatar aux initiales ---------- */
+.lt-avatar {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 999px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.lt-avatar--orange {
+  color: rgb(var(--lt-orange-ink));
+  background: rgb(var(--lt-orange-soft));
+}
+.lt-avatar--green {
+  color: rgb(var(--lt-green-dark));
+  background: rgb(var(--lt-green-soft));
+}
+
+/* ---------- Frise d'etapes ---------- */
+.lt-steps-wrap {
+  position: relative;
+}
+.lt-steps {
+  position: relative;
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+.lt-steps__track,
+.lt-steps__fill {
+  position: absolute;
+  top: 15px;
+  right: calc(50% / var(--lt-steps-count));
+  left: calc(50% / var(--lt-steps-count));
+  height: 4px;
+  border-radius: 999px;
+}
+.lt-steps__track {
+  background: rgb(var(--lt-line));
+}
+.lt-steps__fill {
+  background: var(--lt-gradient-header);
+  transform: scaleX(var(--lt-steps-progress, 0));
+  transform-origin: left center;
+  transition: transform 600ms var(--lt-ease-out);
+}
+.lt-steps__item {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  text-align: center;
+}
+.lt-steps__dot {
+  position: relative;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 2px solid rgb(var(--lt-line));
+  border-radius: 999px;
+  color: rgb(var(--lt-muted));
+  background: rgb(var(--lt-surface));
+  font-size: 0.8rem;
+  font-weight: 800;
+  transition:
+    background-color var(--lt-duration-slow) var(--lt-ease-out),
+    border-color var(--lt-duration-slow) var(--lt-ease-out),
+    color var(--lt-duration-slow) var(--lt-ease-out);
+}
+.lt-steps__item.is-done .lt-steps__dot {
+  border-color: rgb(var(--lt-green));
+  color: #ffffff;
+  background: rgb(var(--lt-green-dark));
+}
+.lt-steps__item.is-current .lt-steps__dot {
+  border-color: rgb(var(--lt-orange));
+  color: rgb(var(--lt-orange-ink));
+  background: rgb(var(--lt-orange-soft));
+}
+.lt-steps__item.is-current .lt-steps__dot::after {
+  position: absolute;
+  inset: -6px;
+  border: 2px solid rgb(var(--lt-orange) / 60%);
+  border-radius: 999px;
+  content: '';
+  animation: lt-ring-pulse 1.8s var(--lt-ease-out) infinite;
+}
+.lt-steps__text {
+  display: grid;
+  gap: 2px;
+}
+.lt-steps__label {
+  color: rgb(var(--lt-muted));
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.lt-steps__item.is-done .lt-steps__label,
+.lt-steps__item.is-current .lt-steps__label {
+  color: rgb(var(--lt-ink));
+}
+.lt-steps__meta {
+  color: rgb(var(--lt-muted));
+  font-size: 0.72rem;
+}
+
+/* Mobile : frise verticale */
+@media (max-width: 640px) {
+  .lt-steps {
+    grid-auto-flow: row;
+    gap: 18px;
+  }
+  .lt-steps__track,
+  .lt-steps__fill {
+    top: 17px;
+    right: auto;
+    bottom: 17px;
+    left: 15px;
+    width: 4px;
+    height: auto;
+  }
+  .lt-steps__fill {
+    transform: scaleY(var(--lt-steps-progress, 0));
+    transform-origin: center top;
+  }
+  .lt-steps__item {
+    grid-template-columns: 34px 1fr;
+    justify-items: start;
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 0;
+    text-align: left;
+  }
+}
+
+/* ---------- Anneau de progression (attente d'une course) ---------- */
+.lt-ring {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+}
+.lt-ring svg {
+  transform: rotate(-90deg);
+}
+.lt-ring__track {
+  stroke: rgb(var(--lt-line));
+}
+.lt-ring__value {
+  stroke: rgb(var(--lt-orange));
+  stroke-linecap: round;
+  transition: stroke-dashoffset 1s linear;
+}
+.lt-ring__label {
+  position: absolute;
+  font-size: 0.78rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Modale ---------- */
+.lt-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(17 33 20 / 45%);
+  animation: lt-fade-in var(--lt-duration-base) var(--lt-ease-out) both;
+}
+.lt-modal {
+  width: min(100%, 520px);
+  max-height: min(90vh, 780px);
+  overflow-y: auto;
+  padding: 24px;
+  border-radius: var(--lt-radius-panel);
+  background: rgb(var(--lt-surface));
+  box-shadow: var(--lt-shadow-modal);
+  animation: lt-modal-in var(--lt-duration-base) var(--lt-ease-out) both;
+}
+.lt-modal-backdrop.is-closing {
+  animation: lt-fade-out var(--lt-duration-base) var(--lt-ease-out) both;
+}
+.lt-modal-backdrop.is-closing .lt-modal {
+  animation: lt-modal-out var(--lt-duration-base) var(--lt-ease-out) both;
+}
+.lt-modal__title {
+  margin: 0 0 6px;
+  color: rgb(var(--lt-green-dark));
+  font-size: 1.25rem;
+}
+.lt-modal__description {
+  margin: 0;
+  color: rgb(var(--lt-muted));
+  line-height: 1.5;
+}
+.lt-modal__body {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+}
+.lt-modal__footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+/* ---------- Animations ---------- */
+@keyframes lt-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes lt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes lt-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes lt-ring-pulse {
+  0% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+@keyframes lt-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes lt-toast-out {
+  to {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes lt-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes lt-modal-out {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+/* lt-fade-up, lt-fade-in et lt-pop sont generees par Tailwind (tailwind.config.js)
+   uniquement si une classe animate-* est utilisee : on les declare aussi ici. */
+@keyframes lt-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes lt-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes lt-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ---------- Mouvement reduit : simple fondu ou rien, interaction jamais bloquee ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .lt-page,
+  .lt-stagger-item,
+  .lt-alert-pulse,
+  .lt-toast,
+  .lt-toast.is-leaving,
+  .lt-modal,
+  .lt-modal-backdrop.is-closing .lt-modal,
+  .lt-check {
+    animation-name: lt-fade-in;
+    animation-delay: 0ms;
+  }
+  .lt-toast.is-leaving,
+  .lt-modal-backdrop.is-closing .lt-modal {
+    animation-name: lt-fade-out;
+  }
+  .lt-alert-pulse::before,
+  .lt-steps__item.is-current .lt-steps__dot::after,
+  .lt-skeleton::after {
+    animation: none;
+  }
+  .lt-alert-pulse::before {
+    opacity: 1;
+  }
+  .lt-spinner {
+    animation: none;
+    border-right-color: currentColor;
+    opacity: 0.6;
+  }
+  .lt-card--interactive,
+  .lt-card--interactive:hover,
+  .lt-card--interactive:active,
+  .lt-app .button:active:not(:disabled) {
+    transform: none;
+  }
+  .lt-steps__fill,
+  .lt-ring__value {
+    transition: none;
+  }
+}
+
+/* ---------- Pages d'authentification : photo de livreur en arriere-plan ----------
+   Voile blanc par-dessus la photo : le fond reste clair, la carte blanche reste lisible. */
+.auth-main {
+  position: relative;
+  isolation: isolate;
+  background:
+    linear-gradient(rgb(255 255 255 / 72%), rgb(255 255 255 / 72%)),
+    linear-gradient(
+      120deg,
+      rgb(var(--lt-green) / 10%),
+      transparent 55%,
+      rgb(var(--lt-orange) / 10%)
+    ),
+    url('/images/livreur-connexion.jpg') center 40% / cover no-repeat,
+    rgb(var(--lt-page));
+}
+.auth-main .auth-card {
+  background: rgb(255 255 255 / 94%);
+}
+
+/* Accueil : livreur LaTchopLaLa a droite de la photo, garde visible sur mobile
+   (regle unique, prioritaire sur le object-position mobile de index.css). */
+.hero__image {
+  object-position: 74% 45%;
+}

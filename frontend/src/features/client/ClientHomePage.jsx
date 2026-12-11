@@ -4,13 +4,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../app/providers.jsx';
 import { api, formatXaf } from '../../shared/api/client.js';
+import { EmptyState } from '../../shared/components/EmptyState.jsx';
 import { Icon } from '../../shared/components/Icon.jsx';
+import { SkeletonList } from '../../shared/components/Skeleton.jsx';
+import { staggerProps } from '../../shared/components/stagger.js';
 import { RestaurantCard } from '../../shared/components/RestaurantCard.jsx';
 import { FINAL_FAILURE_STATUSES, ORDER_STATUS_LABELS } from '../../shared/constants/orderStatus.js';
 import { toRestaurantCard, useRestaurants } from '../../shared/utils/restaurants.js';
 import { filterRestaurants, matchesDish } from '../../shared/utils/search.js';
 import { useCart } from '../cart/CartContext.jsx';
 import { AuthHeader, Footer } from '../catalog/LandingPage.jsx';
+import './client.css';
 
 const SECTION_SIZE = 4;
 const FINISHED = ['DELIVERED', ...FINAL_FAILURE_STATUSES];
@@ -28,19 +32,22 @@ function RestaurantSection({ id, title, subtitle, state, emptyText }) {
           Tout voir <Icon name="arrowRight" size={16} />
         </Link>
       </div>
-      {state.loading && <p className="client-home__muted">Chargement…</p>}
+      {state.loading && <SkeletonList count={4} grid label="Chargement des restaurants…" media />}
       {state.error && <p className="client-home__muted">{state.error}</p>}
       {!state.loading && !state.error && cards.length === 0 && (
-        <p className="client-home__muted">
-          {emptyText ?? 'Aucun restaurant ouvert pour le moment.'}
-        </p>
+        <EmptyState
+          description="Essayez un autre mot-clé ou parcourez tout le catalogue."
+          illustration="search"
+          title={emptyText ?? 'Aucun restaurant ouvert pour le moment.'}
+        />
       )}
       <div className="restaurant-grid">
-        {cards.map((restaurant) => (
+        {cards.map((restaurant, index) => (
           <Link
             aria-label={`Voir le menu de ${restaurant.name}`}
-            className="restaurant-card-link"
+            className={`restaurant-card-link ${staggerProps(index).className}`}
             key={restaurant.id}
+            style={staggerProps(index).style}
             to={`/restaurants/${restaurant.id}`}
           >
             <RestaurantCard restaurant={restaurant} />
@@ -147,14 +154,14 @@ export function ClientHomePage() {
   ];
 
   return (
-    <div className="site-shell">
+    <div className="site-shell lt-app">
       <AuthHeader
         onAuthClick={() => navigate('/connexion')}
         onQueryChange={setQuery}
         onSearchSubmit={({ query: q }) => navigate(`/restaurants?q=${encodeURIComponent(q)}`)}
         query={query}
       />
-      <main className="client-home page-container">
+      <main className="client-home page-container lt-page">
         <section className="client-home__welcome" aria-labelledby="client-welcome">
           <div>
             <p className="client-home__eyebrow">Votre espace client</p>
@@ -177,9 +184,16 @@ export function ClientHomePage() {
         </section>
 
         <nav aria-label="Accès rapides" className="client-home__shortcuts">
-          {shortcuts.map((item) => (
-            <Link className="client-home__shortcut" key={item.label} to={item.to}>
-              <Icon name={item.icon} size={22} />
+          {shortcuts.map((item, index) => (
+            <Link
+              className={`client-home__shortcut ${staggerProps(index).className}`}
+              key={item.label}
+              style={staggerProps(index).style}
+              to={item.to}
+            >
+              <span aria-hidden="true" className="client-home__shortcut-icon">
+                <Icon name={item.icon} size={22} />
+              </span>
               <span>
                 <strong>{item.label}</strong>
                 <small>{item.detail}</small>
@@ -236,10 +250,11 @@ export function ClientHomePage() {
           <section aria-labelledby="client-dishes" className="client-home__section">
             <h2 id="client-dishes">{searching ? 'Plats correspondants' : 'Plats disponibles'}</h2>
             <div className="client-home__dishes">
-              {shownDishes.map((dish) => (
+              {shownDishes.map((dish, index) => (
                 <Link
-                  className="client-home__dish"
+                  className={`client-home__dish ${staggerProps(index).className}`}
                   key={dish.id}
+                  style={staggerProps(index).style}
                   to={`/restaurants/${dish.restaurant.id}`}
                 >
                   <strong>{dish.name}</strong>

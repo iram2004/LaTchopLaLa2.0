@@ -5,22 +5,33 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../app/providers.jsx';
 import { api } from '../../shared/api/client.js';
 import { AuthHeader, Footer } from '../catalog/LandingPage.jsx';
+import { Avatar } from '../../shared/components/Avatar.jsx';
+import { Button } from '../../shared/components/Button.jsx';
+import { useToast } from '../../shared/components/Toast.jsx';
+import './client.css';
 
 export function ProfilePage() {
   const navigate = useNavigate();
   const { user, reloadUser } = useAuth();
   const [profile, setProfile] = useState({ name: user?.name ?? '', phone: user?.phone ?? '' });
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '', confirm: '' });
-  const [message, setMessage] = useState({ type: '', text: '' });
+  const toast = useToast();
+  const [saving, setSaving] = useState('');
+  // Retours en toasts (succes vert, erreur rouge).
+  const setMessage = ({ type, text }) =>
+    type === 'error' ? toast.error(text) : toast.success(text);
 
   async function saveProfile(event) {
     event.preventDefault();
+    setSaving('profile');
     try {
       await api('/users/me', { method: 'PATCH', body: profile });
       await reloadUser();
       setMessage({ type: 'success', text: 'Profil mis à jour.' });
     } catch (error) {
       setMessage({ type: 'error', text: error.message });
+    } finally {
+      setSaving('');
     }
   }
 
@@ -30,6 +41,7 @@ export function ProfilePage() {
       setMessage({ type: 'error', text: 'Les deux mots de passe ne correspondent pas.' });
       return;
     }
+    setSaving('password');
     try {
       await api('/users/me/password', {
         method: 'PATCH',
@@ -39,22 +51,24 @@ export function ProfilePage() {
       setMessage({ type: 'success', text: 'Mot de passe modifié.' });
     } catch (error) {
       setMessage({ type: 'error', text: error.message });
+    } finally {
+      setSaving('');
     }
   }
 
   return (
-    <div className="site-shell">
+    <div className="site-shell lt-app">
       <AuthHeader onAuthClick={() => navigate('/connexion')} />
-      <main className="client-profile page-container">
-        <h1>Mon profil</h1>
-        <p className="client-home__muted">{user?.email}</p>
-        {message.text && (
-          <p className={`client-profile__message client-profile__message--${message.type}`} role="status">
-            {message.text}
-          </p>
-        )}
+      <main className="client-profile page-container lt-page">
+        <div className="client-profile__header">
+          <Avatar name={user?.name} size={64} />
+          <div>
+            <h1>Mon profil</h1>
+            <p className="client-home__muted">{user?.email}</p>
+          </div>
+        </div>
         <div className="client-profile__grid">
-          <form className="client-profile__card" onSubmit={saveProfile}>
+          <form className="client-profile__card lt-card lt-stagger-item" onSubmit={saveProfile}>
             <h2>Mes coordonnées</h2>
             <label>
               Nom complet
@@ -75,11 +89,15 @@ export function ProfilePage() {
                 value={profile.phone}
               />
             </label>
-            <button className="button button--primary" type="submit">
+            <Button loading={saving === 'profile'} type="submit">
               Enregistrer
-            </button>
+            </Button>
           </form>
-          <form className="client-profile__card" onSubmit={changePassword}>
+          <form
+            className="client-profile__card lt-card lt-stagger-item"
+            onSubmit={changePassword}
+            style={{ '--lt-i': 1 }}
+          >
             <h2>Mot de passe</h2>
             <label>
               Mot de passe actuel
@@ -113,9 +131,9 @@ export function ProfilePage() {
                 value={passwords.confirm}
               />
             </label>
-            <button className="button button--secondary" type="submit">
+            <Button loading={saving === 'password'} type="submit" variant="secondary">
               Changer le mot de passe
-            </button>
+            </Button>
           </form>
         </div>
       </main>

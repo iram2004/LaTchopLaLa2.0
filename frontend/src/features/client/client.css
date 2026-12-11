@@ -1,0 +1,447 @@
+/* Espace client (accueil connecte, catalogue, menu, panier, paiement, suivi, historique, profil).
+   Regles portees par .lt-app (pose sur les pages client) : la page d'accueil publique n'est pas
+   concernee. S'appuie sur les tokens (src/shared/styles/tokens.css). */
+
+/* ---------- Rebond de l'icone panier (classe rejouee par CartContext) ---------- */
+.cart-button.is-bumping {
+  animation: client-cart-bump var(--lt-duration-slow) var(--lt-ease-out);
+}
+.cart-button.is-bumping .cart-button__count {
+  animation: lt-pop var(--lt-duration-slow) var(--lt-ease-out);
+}
+@keyframes client-cart-bump {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.18);
+  }
+}
+
+/* ---------- Cartes restaurant : elevation au survol, enfoncement a l'appui ---------- */
+.lt-app .restaurant-card-link {
+  transition: transform var(--lt-duration-fast) var(--lt-ease-out);
+}
+.lt-app .restaurant-card-link .restaurant-card {
+  transition: box-shadow var(--lt-duration-base) var(--lt-ease-out);
+}
+.lt-app .restaurant-card-link:hover {
+  transform: translateY(-3px);
+}
+.lt-app .restaurant-card-link:hover .restaurant-card {
+  box-shadow: var(--lt-shadow-card-hover);
+}
+.lt-app .restaurant-card-link:active {
+  transform: scale(0.99);
+}
+.lt-app .restaurant-card-link:focus-visible {
+  outline: 3px solid rgb(var(--lt-orange-ink));
+  outline-offset: 3px;
+}
+
+/* ---------- Accueil client ---------- */
+.client-home__eyebrow {
+  color: rgb(var(--lt-orange-ink));
+}
+.client-home__chips a {
+  color: rgb(var(--lt-orange-ink));
+  background: rgb(var(--lt-orange-soft));
+}
+.client-home__welcome h1 {
+  color: rgb(var(--lt-green-dark));
+}
+.client-home__shortcut {
+  border-color: rgb(var(--lt-line));
+  border-radius: var(--lt-radius-card);
+  box-shadow: var(--lt-shadow-card);
+  transition:
+    transform var(--lt-duration-fast) var(--lt-ease-out),
+    box-shadow var(--lt-duration-base) var(--lt-ease-out),
+    border-color var(--lt-duration-base) var(--lt-ease-out);
+}
+.client-home__shortcut:hover,
+.client-home__shortcut:focus-visible {
+  border-color: rgb(var(--lt-orange) / 60%);
+  box-shadow: var(--lt-shadow-card-hover);
+  transform: translateY(-2px);
+}
+.client-home__shortcut:active {
+  transform: scale(0.98);
+}
+.client-home__shortcut-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 12px;
+  color: rgb(var(--lt-orange-ink));
+  background: rgb(var(--lt-orange-soft));
+}
+.client-home__shortcut small {
+  color: rgb(var(--lt-muted));
+}
+.client-home__section h2 {
+  color: rgb(var(--lt-green-dark));
+}
+.client-home__more {
+  color: rgb(var(--lt-green-dark));
+  font-weight: 800;
+}
+.client-home__chips a {
+  transition:
+    background-color var(--lt-duration-fast) var(--lt-ease-out),
+    color var(--lt-duration-fast) var(--lt-ease-out);
+}
+.client-home__chips a:hover {
+  color: rgb(var(--lt-green-dark));
+  background: rgb(var(--lt-green-soft));
+}
+.client-home__dish {
+  border-color: rgb(var(--lt-line));
+  box-shadow: var(--lt-shadow-card);
+  transition:
+    transform var(--lt-duration-fast) var(--lt-ease-out),
+    box-shadow var(--lt-duration-base) var(--lt-ease-out);
+}
+.client-home__dish:hover {
+  box-shadow: var(--lt-shadow-card-hover);
+  transform: translateY(-2px);
+}
+.client-home__dish small {
+  color: rgb(var(--lt-muted));
+}
+.client-home__dish span {
+  color: rgb(var(--lt-green-dark));
+  font-weight: 800;
+}
+
+/* ---------- Menu d'un restaurant ---------- */
+.lt-app .menu-dish {
+  border-color: rgb(var(--lt-line));
+  box-shadow: var(--lt-shadow-card);
+  transition: box-shadow var(--lt-duration-base) var(--lt-ease-out);
+}
+.lt-app .menu-dish:hover {
+  box-shadow: var(--lt-shadow-card-hover);
+}
+.lt-app .menu-dish__copy strong {
+  color: rgb(var(--lt-green-dark));
+}
+.lt-app .menu-dish__customization[open] .menu-dish__customization-content {
+  animation: lt-fade-up var(--lt-duration-base) var(--lt-ease-out) both;
+}
+.lt-app .dish-customization__feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.lt-app .restaurant-menu__nav a {
+  transition:
+    background-color var(--lt-duration-fast) var(--lt-ease-out),
+    color var(--lt-duration-fast) var(--lt-ease-out);
+}
+.lt-app .restaurant-menu__nav a:hover {
+  color: rgb(var(--lt-green-dark));
+  background: rgb(var(--lt-green-soft));
+}
+
+/* Quantite : boutons de 44 px, enfoncement a l'appui */
+.lt-app .quantity-control button {
+  min-width: 44px;
+  min-height: 44px;
+  transition:
+    background-color var(--lt-duration-fast) var(--lt-ease-out),
+    transform var(--lt-duration-fast) var(--lt-ease-out);
+}
+.lt-app .quantity-control button:active:not(:disabled) {
+  transform: scale(0.9);
+}
+.lt-app .quantity-control output {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Panier et validation ---------- */
+.lt-app .cart-items,
+.lt-app .cart-summary {
+  border-color: rgb(var(--lt-line));
+  border-radius: var(--lt-radius-panel);
+  box-shadow: var(--lt-shadow-card);
+}
+.lt-app .cart-items h2,
+.lt-app .cart-summary h2 {
+  color: rgb(var(--lt-green-dark));
+}
+.lt-app .cart-item {
+  border-color: rgb(var(--lt-line));
+}
+.lt-app .cart-item__line-total {
+  color: rgb(var(--lt-ink));
+  font-variant-numeric: tabular-nums;
+}
+.lt-app .cart-item__remove {
+  min-height: 44px;
+  border-radius: 999px;
+  color: rgb(var(--lt-danger));
+  transition: background-color var(--lt-duration-fast) var(--lt-ease-out);
+}
+.lt-app .cart-item__remove:hover {
+  background: rgb(var(--lt-danger-soft));
+}
+.lt-app .cart-summary__total-value {
+  color: rgb(var(--lt-green-dark));
+  font-size: 1.4rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.lt-app .checkout-block {
+  border-color: rgb(var(--lt-line));
+  border-radius: var(--lt-radius-card);
+}
+.lt-app .checkout-block legend {
+  color: rgb(var(--lt-green-dark));
+  font-weight: 800;
+}
+/* Choix (mode, paiement) : ligne cliquable de 44 px, surlignee quand cochee */
+.lt-app .checkout-choice {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  transition:
+    background-color var(--lt-duration-fast) var(--lt-ease-out),
+    border-color var(--lt-duration-fast) var(--lt-ease-out);
+}
+.lt-app .checkout-choice:hover {
+  background: rgb(var(--lt-page));
+}
+.lt-app .checkout-choice:has(input:checked) {
+  border-color: rgb(var(--lt-green) / 45%);
+  background: rgb(var(--lt-green-soft));
+}
+.lt-app .checkout-choice input {
+  accent-color: rgb(var(--lt-green-dark));
+}
+/* Bordure des champs : contraste 3:1 minimum (AA, elements d'interface) */
+.lt-app .checkout-field input,
+.lt-app .checkout-field select,
+.lt-app .checkout-promo input,
+.lt-app .cart-restaurant-note textarea,
+.lt-app .payment-form input,
+.lt-app .payment-form select,
+.lt-app .order-review textarea,
+.lt-app .client-profile__card input {
+  border-color: rgb(var(--lt-field-border));
+}
+.lt-app .checkout-field input:focus-visible,
+.lt-app .checkout-field select:focus-visible,
+.lt-app .checkout-promo input:focus-visible,
+.lt-app .cart-restaurant-note textarea:focus-visible,
+.lt-app .payment-form input:focus-visible,
+.lt-app .payment-form select:focus-visible,
+.lt-app .order-review textarea:focus-visible,
+.lt-app .client-profile__card input:focus-visible {
+  border-color: rgb(var(--lt-orange-ink));
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--lt-orange) / 25%);
+}
+
+/* ---------- Paiement ---------- */
+.lt-app .payment-provider {
+  min-height: 52px;
+  transition:
+    border-color var(--lt-duration-base) var(--lt-ease-out),
+    background-color var(--lt-duration-base) var(--lt-ease-out),
+    transform var(--lt-duration-fast) var(--lt-ease-out);
+}
+.lt-app .payment-provider:active {
+  transform: scale(0.98);
+}
+.lt-app .payment-status {
+  border-color: rgb(var(--lt-line));
+  border-radius: var(--lt-radius-panel);
+  box-shadow: var(--lt-shadow-card);
+  animation: lt-fade-up var(--lt-duration-slow) var(--lt-ease-out) both;
+}
+.payment-status__heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.payment-status__icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 50%;
+  color: rgb(var(--lt-orange-ink));
+  background: rgb(var(--lt-orange-soft));
+}
+.payment-status--failed .payment-status__icon,
+.payment-status--expired .payment-status__icon,
+.payment-status--cancelled .payment-status__icon {
+  color: rgb(var(--lt-danger));
+  background: rgb(var(--lt-danger-soft));
+}
+.payment-status--succeeded h2 {
+  color: rgb(var(--lt-green-dark));
+}
+.lt-app .payment-status__timer {
+  color: rgb(var(--lt-orange-ink));
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Suivi de commande ---------- */
+.order-tracking {
+  margin: 8px 0 18px;
+  padding: 18px 12px 14px;
+  border-radius: var(--lt-radius-card);
+  background: rgb(var(--lt-page));
+}
+.lt-app .order-pill.lt-badge {
+  padding: 6px 14px;
+  font-size: 0.88rem;
+}
+/* Code de livraison : 4 cases lisibles */
+.lt-app .order-code {
+  border-color: rgb(var(--lt-orange));
+  background: rgb(var(--lt-orange-soft) / 55%);
+  animation: lt-fade-up var(--lt-duration-slow) var(--lt-ease-out) both;
+}
+.lt-app .order-code strong {
+  display: flex;
+  gap: 10px;
+  letter-spacing: 0;
+}
+.order-code__digit {
+  display: grid;
+  width: 52px;
+  height: 64px;
+  place-items: center;
+  border-radius: 12px;
+  color: rgb(var(--lt-green-dark));
+  background: #ffffff;
+  box-shadow: var(--lt-shadow-card);
+  font-size: 2.2rem;
+  font-variant-numeric: tabular-nums;
+}
+.lt-app .order-callout {
+  border-radius: var(--lt-radius-card);
+  border-left: 4px solid rgb(var(--lt-orange));
+}
+.lt-app .order-callout--danger {
+  border-left-color: rgb(var(--lt-danger));
+}
+.lt-app .order-cancel-button {
+  color: rgb(var(--lt-danger));
+  border-color: rgb(var(--lt-danger) / 40%);
+}
+.lt-app .order-cancel-button:hover:not(:disabled) {
+  color: rgb(var(--lt-danger));
+  background: rgb(var(--lt-danger-soft));
+}
+/* Etoiles de la note : grossissement au survol */
+.lt-app .order-review__stars button {
+  min-width: 44px;
+  min-height: 44px;
+  transition:
+    color var(--lt-duration-fast) var(--lt-ease-out),
+    transform var(--lt-duration-fast) var(--lt-ease-out);
+}
+.lt-app .order-review__stars button:hover {
+  transform: scale(1.15);
+}
+.lt-app .order-review__stars button.is-active {
+  color: rgb(var(--lt-orange));
+}
+
+/* ---------- Historique ---------- */
+.lt-app .orders-list__item {
+  border-color: rgb(var(--lt-line));
+  background: rgb(var(--lt-surface));
+  box-shadow: var(--lt-shadow-card);
+  transition:
+    transform var(--lt-duration-fast) var(--lt-ease-out),
+    box-shadow var(--lt-duration-base) var(--lt-ease-out);
+}
+.lt-app .orders-list__item:hover {
+  box-shadow: var(--lt-shadow-card-hover);
+  transform: translateY(-2px);
+}
+.lt-app .orders-list__item:active {
+  transform: scale(0.99);
+}
+.lt-app .orders-list__item span.lt-badge {
+  display: inline-flex;
+}
+.lt-app .orders-list__item > strong {
+  color: rgb(var(--lt-green-dark));
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Profil ---------- */
+.client-profile__header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.client-profile__header h1 {
+  margin: 0;
+  color: rgb(var(--lt-green-dark));
+}
+.client-profile__header p {
+  margin: 2px 0 0;
+}
+.client-profile__card.lt-card {
+  padding: 22px;
+  border-radius: var(--lt-radius-panel);
+}
+.client-profile__card h2 {
+  color: rgb(var(--lt-green-dark));
+}
+
+/* ---------- Titres ---------- */
+.lt-app .cart-page__heading h1,
+.lt-app .catalog-intro h1,
+.lt-app .restaurant-detail__overview h1,
+.lt-app .payment-page h1 {
+  color: rgb(var(--lt-green-dark));
+}
+
+@media (max-width: 640px) {
+  .order-code__digit {
+    width: 46px;
+    height: 56px;
+    font-size: 1.9rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cart-button.is-bumping,
+  .cart-button.is-bumping .cart-button__count {
+    animation: none;
+  }
+  .lt-app .restaurant-card-link:hover,
+  .lt-app .restaurant-card-link:active,
+  .client-home__shortcut:hover,
+  .client-home__shortcut:focus-visible,
+  .client-home__shortcut:active,
+  .client-home__dish:hover,
+  .lt-app .orders-list__item:hover,
+  .lt-app .orders-list__item:active,
+  .lt-app .quantity-control button:active:not(:disabled),
+  .lt-app .payment-provider:active,
+  .lt-app .order-review__stars button:hover {
+    transform: none;
+  }
+  .lt-app .menu-dish__customization[open] .menu-dish__customization-content,
+  .lt-app .payment-status,
+  .lt-app .order-code {
+    animation-name: lt-fade-in;
+  }
+}

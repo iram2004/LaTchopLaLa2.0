@@ -2,13 +2,27 @@
 // F-13 restaurant, F-14 menu, F-40 alerte (rafraichissement 5 s), F-41/F-42 statuts, F-54 statistiques.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Avatar } from '../../shared/components/Avatar.jsx';
 import { Button } from '../../shared/components/Button.jsx';
+import { Card } from '../../shared/components/Card.jsx';
+import { EmptyState } from '../../shared/components/EmptyState.jsx';
 import { Icon } from '../../shared/components/Icon.jsx';
+import { Modal } from '../../shared/components/Modal.jsx';
+import { PageTransition } from '../../shared/components/PageTransition.jsx';
+import { SkeletonList } from '../../shared/components/Skeleton.jsx';
+import { StatCard } from '../../shared/components/StatCard.jsx';
+import {
+  ORDER_STATUS_TONES,
+  StatusBadge as ToneBadge,
+} from '../../shared/components/StatusBadge.jsx';
+import { STAGGER_LIMIT, staggerProps } from '../../shared/components/stagger.js';
+import { useToast } from '../../shared/components/Toast.jsx';
 import { api, formatDateTime, formatXaf } from '../../shared/api/client.js';
 import { ORDER_STATUS_LABELS } from '../../shared/constants/orderStatus.js';
 import { usePolling } from '../../shared/hooks/usePolling.js';
 import { useAuth } from '../../app/providers.jsx';
 import { formatOpeningHours } from '../../shared/utils/restaurants.js';
+import './restaurateur.css';
 
 const sections = [
   { id: 'orders', label: 'Commandes', icon: 'receipt' },
@@ -23,25 +37,26 @@ const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 // Valeur du choix « Nouvelle catégorie » dans la modale de plat.
 const NEW_CATEGORY = '__new__';
 
+const BADGE_TONES = {
+  positive: 'success',
+  pending: 'pending',
+  neutral: 'neutral',
+  danger: 'danger',
+};
+
 function StatusBadge({ children, kind = 'positive' }) {
-  return (
-    <span className={`restaurant-status restaurant-status--${kind}`}>
-      <Icon name={kind === 'danger' ? 'close' : 'check'} size={15} />
-      {children}
-    </span>
-  );
+  return <ToneBadge tone={BADGE_TONES[kind] ?? 'neutral'}>{children}</ToneBadge>;
 }
 
-function Feedback({ children, kind = 'success' }) {
-  return (
-    <p
-      className={`restaurant-feedback restaurant-feedback--${kind}`}
-      role={kind === 'error' ? 'alert' : 'status'}
-    >
-      {children}
-    </p>
-  );
-}
+const PAYMENT_STATUS = {
+  INITIATED: { label: 'Initié', kind: 'pending' },
+  PENDING: { label: 'En attente', kind: 'pending' },
+  SUCCEEDED: { label: 'Réussi', kind: 'positive' },
+  FAILED: { label: 'Échoué', kind: 'danger' },
+  EXPIRED: { label: 'Expiré', kind: 'neutral' },
+  REFUNDED: { label: 'Remboursé', kind: 'neutral' },
+  PARTIALLY_REFUNDED: { label: 'Remboursé en partie', kind: 'neutral' },
+};
 
 function checkPhoto(file) {
   if (!file) return '';
@@ -105,36 +120,27 @@ function PhotoPicker({ id, label, previewUrl, error, onChange, required = false 
 }
 
 // Modale de formulaire : fermeture par Echap, par le fond ou par « Annuler ».
-function FormModal({ titleId, title, onClose, onSubmit, submitLabel, submitDisabled, children }) {
-  useEffect(() => {
-    const onKey = (event) => event.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+function FormModal({ title, onClose, onSubmit, submitLabel, submitDisabled, saving, children }) {
   return (
-    <div
-      className="restaurant-dialog-backdrop"
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
-    >
-      <form
-        aria-labelledby={titleId}
-        aria-modal="true"
-        className="restaurant-dialog"
-        onSubmit={onSubmit}
-        role="dialog"
-      >
-        <h2 id={titleId}>{title}</h2>
-        {children}
-        <div className="restaurant-dialog__actions">
+    <Modal
+      className="restaurant-modal"
+      footer={
+        <>
           <Button onClick={onClose} variant="outline">
             Annuler
           </Button>
-          <Button disabled={submitDisabled} type="submit">
+          <Button disabled={submitDisabled} loading={saving} type="submit">
             {submitLabel}
           </Button>
-        </div>
-      </form>
-    </div>
+        </>
+      }
+      onClose={onClose}
+      onSubmit={onSubmit}
+      open
+      title={title}
+    >
+      {children}
+    </Modal>
   );
 }
 
@@ -144,7 +150,7 @@ function uploadPhoto(path, file) {
   return api(path, { method: 'POST', body: form });
 }
 
-function OrderCard({ order, isNew, onStatus, onRefuse }) {
+function OrderCard({ order, isNew, onStatus, onRefuse, busy, index }) {
   const next =
     order.status === 'ACCEPTED'
       ? { status: 'PREPARING', label: 'Démarrer la préparation' }
@@ -155,7 +161,12 @@ function OrderCard({ order, isNew, onStatus, onRefuse }) {
           : null;
 
   return (
-    <article className={`restaurant-order${isNew ? ' restaurant-order--new' : ''}`}>
+    <Card
+      as="article"
+      className={`restaurant-order${isNew ? ' restaurant-order--new lt-alert-pulse' : ''}`}
+      padded={false}
+      staggerIndex={index}
+    >
       {isNew && (
         <p aria-live="assertive" className="restaurant-order__alert">
           <Icon name="bolt" size={16} /> Nouvelle commande payée
@@ -168,11 +179,16 @@ function OrderCard({ order, isNew, onStatus, onRefuse }) {
             Reçue le {formatDateTime(order.createdAt)} · {order.client?.name}
           </span>
         </div>
-        <StatusBadge>{ORDER_STATUS_LABELS[order.status]}</StatusBadge>
+        <ToneBadge tone={ORDER_STATUS_TONES[order.status]}>
+          {ORDER_STATUS_LABELS[order.status]}
+        </ToneBadge>
       </div>
       <div className="restaurant-order__tags">
-        <span>{order.mode === 'PICKUP' ? 'Retrait' : 'Livraison'}</span>
-        <StatusBadge kind={order.paymentMethod === 'ONLINE' ? 'positive' : 'neutral'}>
+        <span>
+          <Icon name={order.mode === 'PICKUP' ? 'store' : 'truck'} size={15} />
+          {order.mode === 'PICKUP' ? 'Retrait' : 'Livraison'}
+        </span>
+        <StatusBadge kind={order.paymentMethod === 'ONLINE' ? 'positive' : 'pending'}>
           {order.paymentMethod === 'ONLINE' ? 'Payée en ligne' : 'Espèces à la livraison'}
         </StatusBadge>
       </div>
@@ -204,20 +220,29 @@ function OrderCard({ order, isNew, onStatus, onRefuse }) {
       </div>
       {order.status === 'PAID' && (
         <div className="restaurant-order__actions">
-          <Button onClick={() => onRefuse(order)} variant="outline">
+          <Button
+            className="restaurant-order__refuse"
+            disabled={busy}
+            onClick={() => onRefuse(order)}
+            variant="outline"
+          >
             Refuser
           </Button>
-          <Button onClick={() => onStatus(order, 'ACCEPTED')} variant="secondary">
-            Accepter
+          <Button loading={busy} onClick={() => onStatus(order, 'ACCEPTED')} variant="secondary">
+            <Icon name="check" size={17} /> Accepter
           </Button>
         </div>
       )}
       {next && (
-        <Button className="restaurant-order__advance" onClick={() => onStatus(order, next.status)}>
+        <Button
+          className="restaurant-order__advance"
+          loading={busy}
+          onClick={() => onStatus(order, next.status)}
+        >
           {next.label} <Icon name="arrowRight" size={17} />
         </Button>
       )}
-    </article>
+    </Card>
   );
 }
 
@@ -230,46 +255,47 @@ function ActionDialog({
   onConfirm,
   confirmLabel,
   requiresReason,
+  saving,
 }) {
   return (
-    <div className="restaurant-dialog-backdrop">
-      <section
-        aria-labelledby="restaurant-dialog-title"
-        aria-modal="true"
-        className="restaurant-dialog"
-        role="dialog"
-      >
-        <h2 id="restaurant-dialog-title">{title}</h2>
-        <p>{description}</p>
-        {requiresReason && (
-          <label className="restaurant-field">
-            <span>
-              Motif du refus <strong aria-hidden="true">*</strong>
-            </span>
-            <textarea
-              autoFocus
-              maxLength={500}
-              onChange={(event) => setReason(event.target.value)}
-              required
-              rows={3}
-              value={reason}
-            />
-          </label>
-        )}
-        <div className="restaurant-dialog__actions">
+    <Modal
+      className="restaurant-modal"
+      description={description}
+      footer={
+        <>
           <Button onClick={onCancel} variant="outline">
             Annuler
           </Button>
           <Button
             disabled={requiresReason && reason.trim().length < 3}
+            loading={saving}
             onClick={onConfirm}
-            variant={requiresReason ? 'danger' : 'primary'}
+            variant="danger"
           >
             {confirmLabel}
           </Button>
-        </div>
-      </section>
-    </div>
+        </>
+      }
+      onClose={onCancel}
+      open
+      title={title}
+    >
+      {requiresReason && (
+        <label className="restaurant-field">
+          <span>
+            Motif du refus <strong aria-hidden="true">*</strong>
+          </span>
+          <textarea
+            autoFocus
+            maxLength={500}
+            onChange={(event) => setReason(event.target.value)}
+            required
+            rows={3}
+            value={reason}
+          />
+        </label>
+      )}
+    </Modal>
   );
 }
 
@@ -327,6 +353,7 @@ function RestaurantForm({
   photoPreview,
   photoError,
   photoRequired,
+  saving,
 }) {
   const field = (key, label, props = {}) => (
     <label className={`restaurant-field${props.full ? ' restaurant-field--full' : ''}`}>
@@ -339,7 +366,7 @@ function RestaurantForm({
     </label>
   );
   return (
-    <form className="restaurant-panel restaurant-settings-form" onSubmit={onSubmit}>
+    <form className="restaurant-panel restaurant-settings-form lt-card" onSubmit={onSubmit}>
       <div className="restaurant-form-grid">
         {field('name', 'Nom du restaurant', {
           input: { required: true, minLength: 2, maxLength: 120 },
@@ -366,13 +393,16 @@ function RestaurantForm({
           required={photoRequired}
         />
       </div>
-      <Button type="submit">{submitLabel}</Button>
+      <Button loading={saving} type="submit">
+        {submitLabel}
+      </Button>
     </form>
   );
 }
 
 export function RestaurateurPage() {
   const navigate = useNavigate();
+  const toast = useToast();
   const { user, logout } = useAuth();
   const [section, setSection] = useState('orders');
   const [mobileOrderFilter, setMobileOrderFilter] = useState('PAID');
@@ -381,7 +411,9 @@ export function RestaurateurPage() {
   const [orders, setOrders] = useState([]);
   const [newIds, setNewIds] = useState(new Set());
   const [menu, setMenu] = useState(null);
-  const [feedback, setFeedback] = useState(null);
+  // Commande dont le statut est en cours d'envoi (spinner sur ses boutons).
+  const [pendingOrderId, setPendingOrderId] = useState(null);
+  const [saving, setSaving] = useState(false);
   const [dialog, setDialog] = useState(null);
   const [reason, setReason] = useState('');
   const [dishForm, setDishForm] = useState(null);
@@ -400,8 +432,19 @@ export function RestaurateurPage() {
   const newRestaurantPreview = usePreviewUrl(newRestaurantPhoto);
   const dishPhotoPreview = usePreviewUrl(dishPhoto);
 
-  const showFeedback = (text, kind = 'success') => setFeedback({ text, kind });
-  const fail = useCallback((error) => setFeedback({ text: error.message, kind: 'error' }), []);
+  // Retours d'action : toasts (succes vert, erreur rouge, information neutre).
+  const showFeedback = (text, kind = 'success') =>
+    kind === 'info' ? toast.info(text) : toast.success(text);
+  const fail = useCallback((error) => toast.error(error.message), [toast]);
+  // Soumissions de formulaire : bouton en chargement pendant l'envoi.
+  const withSaving = (handler) => async (event) => {
+    setSaving(true);
+    try {
+      await handler(event);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const loadRestaurants = useCallback(async () => {
     const list = await api('/restaurants/mine');
@@ -432,14 +475,14 @@ export function RestaurateurPage() {
       const fresh = paidIds.filter((id) => !seenPaid.current.has(id));
       if (fresh.length) {
         setNewIds((current) => new Set([...current, ...fresh]));
-        showFeedback(
+        toast.info(
           `${fresh.length} nouvelle${fresh.length > 1 ? 's' : ''} commande${fresh.length > 1 ? 's' : ''} payée${fresh.length > 1 ? 's' : ''}.`,
         );
       }
     }
     seenPaid.current = new Set(paidIds);
     setOrders(data.items);
-  }, [restaurantId]);
+  }, [restaurantId, toast]);
 
   usePolling(() => loadOrders().catch(() => null), 5000, Boolean(restaurantId));
 
@@ -471,6 +514,7 @@ export function RestaurateurPage() {
   }, [section, restaurantId, period, loadMenu, fail]);
 
   async function changeStatus(order, status, refusalReason) {
+    setPendingOrderId(order.id);
     try {
       await api(`/orders/${order.id}/status`, {
         method: 'PATCH',
@@ -485,11 +529,13 @@ export function RestaurateurPage() {
         status === 'REFUSED'
           ? `Commande n° ${order.number} refusée. Le client est informé et le remboursement est déclenché.`
           : `Commande n° ${order.number} : ${ORDER_STATUS_LABELS[status].toLowerCase()}.`,
-        status === 'REFUSED' ? 'error' : 'success',
+        status === 'REFUSED' ? 'info' : 'success',
       );
       await loadOrders();
     } catch (error) {
       fail(error);
+    } finally {
+      setPendingOrderId(null);
     }
   }
 
@@ -659,6 +705,7 @@ export function RestaurateurPage() {
   }
 
   async function confirmDialog() {
+    setSaving(true);
     try {
       if (dialog.kind === 'refuse') await changeStatus(dialog.order, 'REFUSED', reason.trim());
       if (dialog.kind === 'deleteDish') {
@@ -676,6 +723,7 @@ export function RestaurateurPage() {
     } catch (error) {
       fail(error);
     }
+    setSaving(false);
     setDialog(null);
     setReason('');
   }
@@ -698,22 +746,22 @@ export function RestaurateurPage() {
 
   if (restaurants === null) {
     return (
-      <p className="page-loading" role="status">
-        Chargement de votre espace…
-      </p>
+      <main className="lt-app restaurant-loading">
+        <SkeletonList count={3} grid label="Chargement de votre espace…" media={false} />
+      </main>
     );
   }
 
+  const topDishMax = Math.max(1, ...(stats?.topDishes ?? []).map((dish) => dish.quantity));
+
   return (
-    <main className="restaurant-app">
+    <main className="restaurant-app lt-app">
       <aside className="restaurant-sidebar">
         <a aria-label="LaTchopLaLa, accueil" className="restaurant-brand" href="/">
           <img alt="LaTchop Là Là" src="/latchoplala-logo.jpeg" />
         </a>
         <div className="restaurant-sidebar__identity">
-          <span className="restaurant-avatar">
-            {(restaurant?.name ?? user?.name ?? '?').slice(0, 1)}
-          </span>
+          <Avatar name={restaurant?.name ?? user?.name ?? '?'} size={42} />
           <span>
             <strong>{restaurant?.name ?? 'Nouveau restaurant'}</strong>
             <small>{restaurant?.deliveryZone ?? user?.email}</small>
@@ -737,16 +785,15 @@ export function RestaurateurPage() {
               aria-current={section === item.id ? 'page' : undefined}
               className={section === item.id ? 'is-active' : ''}
               key={item.id}
-              onClick={() => {
-                setSection(item.id);
-                setFeedback(null);
-              }}
+              onClick={() => setSection(item.id)}
               type="button"
             >
               <Icon name={item.icon} size={19} />
               <span>{item.label}</span>
               {item.id === 'orders' && paidCount > 0 && (
-                <span className="restaurant-nav__count">{paidCount}</span>
+                <span className="restaurant-nav__count motion-safe:animate-lt-bump" key={paidCount}>
+                  {paidCount}
+                </span>
               )}
             </button>
           ))}
@@ -813,10 +860,7 @@ export function RestaurateurPage() {
               aria-current={section === item.id ? 'page' : undefined}
               className={section === item.id ? 'is-active' : ''}
               key={item.id}
-              onClick={() => {
-                setSection(item.id);
-                setFeedback(null);
-              }}
+              onClick={() => setSection(item.id)}
               type="button"
             >
               <Icon name={item.icon} size={18} />
@@ -825,18 +869,18 @@ export function RestaurateurPage() {
           ))}
         </div>
 
-        <div className="restaurant-content">
-          {feedback && <Feedback kind={feedback.kind}>{feedback.text}</Feedback>}
-
+        <PageTransition className="restaurant-content" key={`${section}-${restaurantId}`}>
           {!restaurant && section !== 'restaurant' && (
-            <div className="restaurant-empty">
-              <h2>Aucun restaurant pour le moment</h2>
-              <p>
-                Créez votre restaurant : il est publié automatiquement dès qu’un plat est
-                disponible.
-              </p>
-              <Button onClick={() => setSection('restaurant')}>Créer mon restaurant</Button>
-            </div>
+            <Card panel>
+              <EmptyState
+                action={
+                  <Button onClick={() => setSection('restaurant')}>Créer mon restaurant</Button>
+                }
+                description="Créez votre restaurant : il est publié automatiquement dès qu’un plat est disponible."
+                illustration="menu"
+                title="Aucun restaurant pour le moment"
+              />
+            </Card>
           )}
 
           {restaurant && section === 'orders' && (
@@ -878,8 +922,10 @@ export function RestaurateurPage() {
                       <span>{column.items.length}</span>
                     </div>
                     {column.items.length ? (
-                      column.items.map((order) => (
+                      column.items.map((order, index) => (
                         <OrderCard
+                          busy={pendingOrderId === order.id}
+                          index={index}
                           isNew={newIds.has(order.id)}
                           key={order.id}
                           onRefuse={(item) => {
@@ -891,7 +937,10 @@ export function RestaurateurPage() {
                         />
                       ))
                     ) : (
-                      <p className="restaurant-column-empty">Aucune commande</p>
+                      <p className="restaurant-column-empty">
+                        <Icon name="receipt" size={20} />
+                        Aucune commande
+                      </p>
                     )}
                   </section>
                 ))}
@@ -916,12 +965,13 @@ export function RestaurateurPage() {
                   </Button>
                 </div>
               </div>
-              {!menu && <p role="status">Chargement du menu…</p>}
-              {menu?.categories.map((category) => (
+              {!menu && <SkeletonList count={4} label="Chargement du menu…" />}
+              {menu?.categories.map((category, categoryIndex) => (
                 <section
                   aria-labelledby={`category-${category.id}`}
-                  className="restaurant-menu-category"
+                  className={`restaurant-menu-category ${staggerProps(categoryIndex).className}`}
                   key={category.id}
+                  style={staggerProps(categoryIndex).style}
                 >
                   <h2 id={`category-${category.id}`}>
                     {category.name}{' '}
@@ -930,7 +980,7 @@ export function RestaurateurPage() {
                       onClick={() => startDishForm(null, category.id)}
                       type="button"
                     >
-                      + Plat
+                      <Icon name="plus" size={15} /> Plat
                     </button>
                     <button
                       className="restaurant-text-action restaurant-text-action--danger"
@@ -942,7 +992,10 @@ export function RestaurateurPage() {
                   </h2>
                   <div className="restaurant-menu-list">
                     {category.dishes.map((dish) => (
-                      <article className="restaurant-dish" key={dish.id}>
+                      <article
+                        className={`restaurant-dish${dish.hidden ? ' is-hidden' : ''}`}
+                        key={dish.id}
+                      >
                         <div className="restaurant-dish__info">
                           {dish.photo ? (
                             <img alt="" className="restaurant-dish__photo" src={dish.photo} />
@@ -1019,13 +1072,18 @@ export function RestaurateurPage() {
                 </section>
               ))}
               {menu && !menu.categories.length && (
-                <div className="restaurant-empty">
-                  <h2>Votre menu est vide</h2>
-                  <p>Créez une catégorie (ex. Plats, Boissons), puis votre premier plat.</p>
-                  <Button onClick={() => startDishForm()}>
-                    <Icon name="plus" size={17} /> Créer mon catalogue
-                  </Button>
-                </div>
+                <Card panel>
+                  <EmptyState
+                    action={
+                      <Button onClick={() => startDishForm()}>
+                        <Icon name="plus" size={17} /> Créer mon catalogue
+                      </Button>
+                    }
+                    description="Créez une catégorie (ex. Plats, Boissons), puis votre premier plat."
+                    illustration="menu"
+                    title="Votre menu est vide"
+                  />
+                </Card>
               )}
             </section>
           )}
@@ -1043,10 +1101,11 @@ export function RestaurateurPage() {
               <RestaurantForm
                 form={restaurantForm}
                 onPhoto={restaurant ? changeRestaurantPhoto : selectNewRestaurantPhoto}
-                onSubmit={saveRestaurant}
+                onSubmit={withSaving(saveRestaurant)}
                 photoError={restaurantPhotoError}
                 photoPreview={restaurant ? restaurant.photo : newRestaurantPreview}
                 photoRequired={!restaurant}
+                saving={saving}
                 setForm={setRestaurantForm}
                 submitLabel={restaurant ? 'Enregistrer les modifications' : 'Créer le restaurant'}
               />
@@ -1081,36 +1140,72 @@ export function RestaurateurPage() {
               </div>
               {stats ? (
                 <>
-                  <div className="admin-metric-grid">
-                    <article className="admin-metric">
-                      <span>Commandes</span>
-                      <strong>{stats.totalOrders}</strong>
-                    </article>
-                    <article className="admin-metric">
-                      <span>Commandes payées</span>
-                      <strong>{stats.paidOrders}</strong>
-                    </article>
-                    <article className="admin-metric">
-                      <span>Chiffre d’affaires</span>
-                      <strong>{formatXaf(stats.revenue)}</strong>
-                    </article>
-                    <article className="admin-metric">
-                      <span>Panier moyen</span>
-                      <strong>{formatXaf(stats.averageBasket)}</strong>
-                    </article>
+                  <div className="restaurant-stat-grid">
+                    <StatCard
+                      icon="receipt"
+                      label="Commandes"
+                      staggerIndex={0}
+                      tone="green"
+                      value={stats.totalOrders}
+                    />
+                    <StatCard
+                      icon="check"
+                      label="Commandes payées"
+                      staggerIndex={1}
+                      tone="green"
+                      value={stats.paidOrders}
+                    />
+                    <StatCard
+                      accent="orange"
+                      format={formatXaf}
+                      icon="wallet"
+                      label="Chiffre d’affaires"
+                      staggerIndex={2}
+                      tone="orange"
+                      value={stats.revenue}
+                    />
+                    <StatCard
+                      format={formatXaf}
+                      icon="cart"
+                      label="Panier moyen"
+                      staggerIndex={3}
+                      tone="orange"
+                      value={stats.averageBasket}
+                    />
                   </div>
-                  <h2 className="admin-subheading">Plats les plus vendus</h2>
-                  <ul className="restaurant-order__items">
-                    {stats.topDishes.map((dish) => (
-                      <li key={dish.dishId ?? dish.name}>
-                        {dish.name} · {dish.quantity} vendu{dish.quantity > 1 ? 's' : ''}
-                      </li>
-                    ))}
-                    {!stats.topDishes.length && <li>Aucune vente sur la période.</li>}
-                  </ul>
+                  <Card className="restaurant-top-dishes" panel>
+                    <h2>Plats les plus vendus</h2>
+                    {stats.topDishes.length ? (
+                      <ol>
+                        {stats.topDishes.map((dish, index) => (
+                          <li key={dish.dishId ?? dish.name}>
+                            <span className="restaurant-top-dishes__rank">{index + 1}</span>
+                            <span className="restaurant-top-dishes__name">{dish.name}</span>
+                            <span className="restaurant-top-dishes__qty">
+                              {dish.quantity} vendu{dish.quantity > 1 ? 's' : ''}
+                            </span>
+                            <span aria-hidden="true" className="restaurant-top-dishes__bar">
+                              <span
+                                style={{
+                                  '--lt-bar': dish.quantity / topDishMax,
+                                  '--lt-i': Math.min(index, STAGGER_LIMIT),
+                                }}
+                              />
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <EmptyState
+                        description="Les plats vendus sur la période apparaîtront ici."
+                        illustration="orders"
+                        title="Aucune vente sur la période"
+                      />
+                    )}
+                  </Card>
                 </>
               ) : (
-                <p role="status">Chargement…</p>
+                <SkeletonList count={4} grid label="Chargement des statistiques…" media={false} />
               )}
             </section>
           )}
@@ -1123,12 +1218,29 @@ export function RestaurateurPage() {
                   <h1 id="restaurant-payments-title">Paiements</h1>
                   <p>Sommes dues : sous-total des commandes livrées, moins les remises.</p>
                 </div>
-                {payments && <StatusBadge>Dû : {formatXaf(payments.dues.totalDue)}</StatusBadge>}
               </div>
+              {payments && (
+                <div className="restaurant-stat-grid restaurant-stat-grid--single">
+                  <StatCard
+                    accent="green"
+                    format={formatXaf}
+                    hint="Commandes livrées, remises déduites"
+                    icon="wallet"
+                    label="Montant dû"
+                    value={payments.dues.totalDue}
+                  />
+                </div>
+              )}
               {payments ? (
-                <div className="admin-order-list">
-                  {payments.list.map((payment) => (
-                    <article className="admin-order-row" key={payment.id}>
+                <div className="admin-order-list restaurant-payment-list">
+                  {payments.list.map((payment, index) => (
+                    <Card
+                      as="article"
+                      className="admin-order-row"
+                      key={payment.id}
+                      padded={false}
+                      staggerIndex={index}
+                    >
                       <div className="admin-order-row__main">
                         <strong>Commande n° {payment.order?.number}</strong>
                         <span>
@@ -1136,34 +1248,40 @@ export function RestaurateurPage() {
                         </span>
                         <small>{formatDateTime(payment.createdAt)}</small>
                       </div>
-                      <StatusBadge kind={payment.status === 'SUCCEEDED' ? 'positive' : 'neutral'}>
-                        {payment.status}
+                      <StatusBadge kind={PAYMENT_STATUS[payment.status]?.kind ?? 'neutral'}>
+                        {PAYMENT_STATUS[payment.status]?.label ?? payment.status}
                       </StatusBadge>
                       <strong className="admin-order-row__amount">
                         {formatXaf(payment.amount)}
                       </strong>
-                    </article>
+                    </Card>
                   ))}
                   {!payments.list.length && (
-                    <p className="restaurant-column-empty">Aucun paiement.</p>
+                    <Card panel>
+                      <EmptyState
+                        description="Les paiements de vos commandes apparaîtront ici."
+                        illustration="orders"
+                        title="Aucun paiement"
+                      />
+                    </Card>
                   )}
                 </div>
               ) : (
-                <p role="status">Chargement…</p>
+                <SkeletonList count={3} label="Chargement des paiements…" media={false} />
               )}
             </section>
           )}
-        </div>
+        </PageTransition>
       </div>
 
       {categoryForm && (
         <FormModal
           onClose={() => setCategoryForm(null)}
-          onSubmit={saveCategory}
+          onSubmit={withSaving(saveCategory)}
+          saving={saving}
           submitDisabled={!categoryForm.name.trim()}
           submitLabel="Créer la catégorie"
           title="Créer une catégorie"
-          titleId="category-form-title"
         >
           <p>Les plats de votre carte sont regroupés par catégorie (ex. Plats, Boissons).</p>
           <label className="restaurant-field">
@@ -1183,11 +1301,11 @@ export function RestaurateurPage() {
       {dishForm && (
         <FormModal
           onClose={() => setDishForm(null)}
-          onSubmit={saveDish}
+          onSubmit={withSaving(saveDish)}
+          saving={saving}
           submitDisabled={Boolean(photoError)}
           submitLabel="Enregistrer le plat"
           title={dishForm.id ? 'Modifier le plat' : 'Ajouter un plat'}
-          titleId="dish-form-title"
         >
           <label className="restaurant-field">
             <span>Nom du plat</span>
@@ -1269,6 +1387,7 @@ export function RestaurateurPage() {
           onConfirm={confirmDialog}
           reason={reason}
           requiresReason
+          saving={saving}
           setReason={setReason}
           title="Refuser cette commande ?"
         />
@@ -1281,6 +1400,7 @@ export function RestaurateurPage() {
           onConfirm={confirmDialog}
           reason=""
           requiresReason={false}
+          saving={saving}
           setReason={() => {}}
           title="Supprimer ce plat ?"
         />
@@ -1293,6 +1413,7 @@ export function RestaurateurPage() {
           onConfirm={confirmDialog}
           reason=""
           requiresReason={false}
+          saving={saving}
           setReason={() => {}}
           title="Supprimer cette catégorie ?"
         />

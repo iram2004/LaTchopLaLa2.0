@@ -2,7 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AuthHeader, Footer } from './LandingPage.jsx';
 import { Button } from '../../shared/components/Button.jsx';
+import { Card } from '../../shared/components/Card.jsx';
+import { EmptyState } from '../../shared/components/EmptyState.jsx';
 import { Icon } from '../../shared/components/Icon.jsx';
+import { SkeletonList } from '../../shared/components/Skeleton.jsx';
+import { staggerProps } from '../../shared/components/stagger.js';
+import '../client/client.css';
 import { RestaurantCard } from '../../shared/components/RestaurantCard.jsx';
 import { toRestaurantCard, useRestaurants } from '../../shared/utils/restaurants.js';
 
@@ -90,7 +95,7 @@ export function CatalogPage() {
         onSearchSubmit={({ query: searchQuery }) => setQuery(searchQuery)}
         query={query}
       />
-      <main className="catalog-page">
+      <main className="catalog-page lt-app lt-page">
         <section aria-labelledby="catalog-title" className="catalog-intro">
           <div className="page-container">
             <p className="catalog-intro__eyebrow">Les bonnes adresses près de vous</p>
@@ -214,13 +219,16 @@ export function CatalogPage() {
             </p>
           )}
 
+          {loading && <SkeletonList count={6} grid label="Chargement des restaurants…" media />}
+
           {!loading && restaurants.length > 0 && (
             <div className="restaurant-grid">
-              {restaurants.map((restaurant) => (
+              {restaurants.map((restaurant, index) => (
                 <Link
                   aria-label={`Voir le menu de ${restaurant.name}`}
-                  className="restaurant-card-link"
+                  className={`restaurant-card-link ${staggerProps(index).className}`}
                   key={restaurant.id}
+                  style={staggerProps(index).style}
                   to={`/restaurants/${restaurant.id}`}
                 >
                   <RestaurantCard restaurant={restaurant} />
@@ -230,13 +238,18 @@ export function CatalogPage() {
           )}
 
           {!loading && !error && restaurants.length === 0 && (
-            <div className="catalog-empty">
-              <h3>Aucun restaurant ne correspond à ces critères</h3>
-              <p>Essayez une autre recherche ou élargissez vos filtres.</p>
-              <Button onClick={resetFilters} variant="secondary">
-                Effacer les filtres
-              </Button>
-            </div>
+            <Card panel>
+              <EmptyState
+                action={
+                  <Button onClick={resetFilters} variant="secondary">
+                    Effacer les filtres
+                  </Button>
+                }
+                description="Essayez une autre recherche ou élargissez vos filtres."
+                illustration="search"
+                title="Aucun restaurant ne correspond à ces critères"
+              />
+            </Card>
           )}
 
           {pagination && pagination.totalPages > 1 && (

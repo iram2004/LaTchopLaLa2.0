@@ -1,0 +1,40 @@
+/* Tokens de design LaTchopLaLa (interfaces internes).
+   Couleurs en canaux RGB pour permettre l'opacite Tailwind : rgb(var(--lt-orange) / 50%).
+   Contrastes verifies sur fond blanc : orange-ink 5,7:1, green-dark 7,9:1, muted 6,2:1, danger 6,6:1. */
+:root {
+  /* Couleurs de la charte */
+  --lt-orange: 243 146 0; /* #F39200 : action principale (texte fonce dessus) */
+  --lt-orange-hover: 224 134 0; /* #E08600 */
+  --lt-orange-ink: 154 88 0; /* #9A5800 : texte orange lisible (AA) */
+  --lt-orange-soft: 255 244 224; /* #FFF4E0 : fonds de pastilles */
+  --lt-green: 58 170 53; /* #3AAA35 : validations, statuts positifs */
+  --lt-green-dark: 30 94 42; /* #1E5E2A : titres, texte vert (AA) */
+  --lt-green-soft: 234 246 233; /* #EAF6E9 */
+  --lt-danger: 180 35 24; /* #B42318 : erreurs, refus, suppressions uniquement */
+  --lt-danger-soft: 253 236 234; /* #FDECEA */
+  --lt-page: 245 247 244; /* #F5F7F4 : fond general */
+  --lt-surface: 255 255 255; /* cartes */
+  --lt-ink: 34 34 34; /* #222222 : texte */
+  --lt-muted: 92 98 91; /* #5C625B : texte secondaire */
+  --lt-line: 231 233 229; /* #E7E9E5 : separations */
+  --lt-field-border: 134 140 133; /* #868C85 : bordure de champ (3,4:1 sur blanc, AA UI) */
+
+  /* Profondeur : deux niveaux d'ombre (repos, survol) + modales */
+  --lt-shadow-card: 0 1px 2px rgb(23 61 32 / 6%), 0 4px 12px rgb(23 61 32 / 6%);
+  --lt-shadow-card-hover: 0 2px 4px rgb(23 61 32 / 6%), 0 10px 24px rgb(23 61 32 / 12%);
+  --lt-shadow-modal: 0 24px 60px rgb(23 61 32 / 22%);
+
+  /* Rayons */
+  --lt-radius-card: 12px;
+  --lt-radius-panel: 16px;
+
+  /* Mouvement : 150 a 300 ms, ease-out ; transform et opacity uniquement */
+  --lt-duration-fast: 150ms;
+  --lt-duration-base: 200ms;
+  --lt-duration-slow: 300ms;
+  --lt-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --lt-stagger: 50ms;
+
+  /* Degrade discret des en-tetes et barres laterales */
+  --lt-gradient-header: linear-gradient(135deg, #1e5e2a 0%, #287c2d 55%, #3aaa35 100%);
+}

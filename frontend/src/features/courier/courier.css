@@ -1,0 +1,400 @@
+/* Espace livreur : profondeur, en-tete degrade vert, cartes de course, navigation basse.
+   S'appuie sur les tokens (src/shared/styles/tokens.css) ; complete les regles de index.css. */
+
+.courier-app.lt-app {
+  background: rgb(var(--lt-page));
+}
+
+/* ---------- En-tete degrade ---------- */
+.courier-header {
+  color: #ffffff;
+  background: var(--lt-gradient-header);
+  border-bottom: 0;
+  box-shadow: 0 6px 18px rgb(30 94 42 / 22%);
+}
+.courier-brand {
+  display: inline-flex;
+  padding: 4px 10px;
+  border-radius: var(--lt-radius-card);
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 12%);
+}
+.courier-header__profile strong {
+  color: #ffffff;
+}
+.courier-header__profile small {
+  color: rgb(255 255 255 / 85%);
+}
+.courier-header .lt-avatar {
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 70%);
+}
+
+/* Disponibilite : pastille claire sur le degrade, transition de couleur */
+.courier-availability {
+  color: #ffffff;
+  background: rgb(255 255 255 / 12%);
+  border-color: rgb(255 255 255 / 40%);
+  transition:
+    background-color var(--lt-duration-base) var(--lt-ease-out),
+    color var(--lt-duration-base) var(--lt-ease-out),
+    transform var(--lt-duration-fast) var(--lt-ease-out);
+}
+.courier-availability:hover {
+  background: rgb(255 255 255 / 20%);
+}
+.courier-availability:active {
+  transform: scale(0.97);
+}
+.courier-availability:disabled {
+  cursor: progress;
+}
+.courier-availability__dot {
+  background: rgb(255 255 255 / 70%);
+}
+.courier-availability__switch {
+  background: rgb(255 255 255 / 30%);
+}
+.courier-availability.is-online {
+  color: rgb(var(--lt-green-dark));
+  background: #ffffff;
+  border-color: #ffffff;
+}
+.courier-availability.is-online .courier-availability__dot {
+  background: rgb(var(--lt-green));
+  box-shadow: 0 0 0 3px rgb(var(--lt-green) / 25%);
+}
+.courier-availability.is-online .courier-availability__switch {
+  background: rgb(var(--lt-green-dark));
+}
+.courier-availability__switch::after {
+  transition: transform var(--lt-duration-base) var(--lt-ease-out);
+}
+
+/* ---------- Titres ---------- */
+.courier-page-heading h1 {
+  color: rgb(var(--lt-green-dark));
+  font-weight: 800;
+}
+.courier-eyebrow {
+  color: rgb(var(--lt-muted));
+  font-weight: 700;
+}
+.courier-eyebrow::first-letter {
+  text-transform: uppercase;
+}
+.courier-count {
+  color: rgb(var(--lt-orange-ink));
+  background: rgb(var(--lt-orange-soft));
+}
+.courier-count--green {
+  color: rgb(var(--lt-green-dark));
+  background: rgb(var(--lt-green-soft));
+}
+
+/* ---------- Cartes de course ---------- */
+.courier-offer,
+.courier-panel,
+.courier-history-item {
+  box-shadow: var(--lt-shadow-card);
+}
+.courier-offer {
+  padding: 22px 22px 20px;
+}
+.courier-offer__topline {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.courier-offer__label {
+  color: rgb(var(--lt-orange-ink));
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.courier-offer h2 {
+  margin-top: 4px;
+  color: rgb(var(--lt-ink));
+  font-size: 1.32rem;
+  font-weight: 800;
+}
+.courier-offer__number {
+  margin: 4px 0 0;
+}
+.courier-offer .lt-badge {
+  margin-bottom: 14px;
+}
+
+/* Anneau d'attente */
+.courier-wait {
+  display: grid;
+  flex-shrink: 0;
+  justify-items: center;
+  gap: 2px;
+  color: rgb(var(--lt-orange-ink));
+}
+.courier-wait small {
+  color: rgb(var(--lt-muted));
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+/* Trajet : ligne pointillee entre le retrait et la livraison */
+.courier-route {
+  position: relative;
+  border-color: rgb(var(--lt-line));
+}
+.courier-route::before {
+  position: absolute;
+  top: 34px;
+  bottom: 34px;
+  left: 10px;
+  border-left: 2px dashed rgb(var(--lt-line));
+  content: '';
+}
+.courier-route__marker {
+  position: relative;
+  z-index: 1;
+  border-color: rgb(var(--lt-green-dark));
+}
+.courier-route__marker--delivery {
+  border-color: rgb(var(--lt-orange-ink));
+  background: rgb(var(--lt-orange));
+}
+.courier-route__caption {
+  color: rgb(var(--lt-muted));
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.courier-offer__details strong {
+  color: rgb(var(--lt-green-dark));
+  font-size: 1.35rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.courier-primary-action {
+  min-height: 52px;
+  border-radius: var(--lt-radius-card);
+}
+
+/* Hors ligne */
+.courier-offline {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.courier-offline__icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 12px;
+  color: rgb(var(--lt-orange-ink));
+  background: rgb(var(--lt-orange-soft));
+}
+.courier-offline strong {
+  color: rgb(var(--lt-ink));
+}
+.courier-offline p {
+  margin: 2px 0 0;
+  color: rgb(var(--lt-muted));
+}
+
+/* ---------- Course en cours ---------- */
+.courier-panel {
+  padding: 24px;
+}
+.courier-panel h2 {
+  color: rgb(var(--lt-ink));
+  font-weight: 800;
+}
+.courier-progress-wrap {
+  margin: 22px 0 6px;
+  padding: 18px 12px 14px;
+  border-radius: var(--lt-radius-card);
+  background: rgb(var(--lt-page));
+}
+.courier-active__address {
+  border-color: rgb(var(--lt-line));
+}
+.courier-active__icon,
+.courier-history-item__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 12px;
+  color: rgb(var(--lt-green-dark));
+  background: rgb(var(--lt-green-soft));
+}
+.courier-contact {
+  padding: 0 14px;
+  border: 1px solid rgb(var(--lt-green) / 35%);
+  border-radius: 999px;
+  color: rgb(var(--lt-green-dark));
+  background: rgb(var(--lt-green-soft));
+  transition: transform var(--lt-duration-fast) var(--lt-ease-out);
+}
+.courier-contact:active {
+  transform: scale(0.97);
+}
+.courier-customer-note {
+  border-left: 4px solid rgb(var(--lt-orange));
+  background: rgb(var(--lt-orange-soft) / 60%);
+}
+.courier-active__payment {
+  border-color: rgb(var(--lt-line));
+}
+
+/* Saisie du code a 4 chiffres : grande, centree, focus marque */
+.courier-code-entry {
+  padding: 18px;
+  border-radius: var(--lt-radius-card);
+  background: rgb(var(--lt-page));
+}
+.courier-code-entry input {
+  max-width: 220px;
+  min-height: 60px;
+  border: 2px solid rgb(var(--lt-field-border));
+  border-radius: var(--lt-radius-card);
+  color: rgb(var(--lt-green-dark));
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: 0.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.courier-code-entry input:focus-visible {
+  border-color: rgb(var(--lt-orange-ink));
+  outline: 3px solid rgb(var(--lt-orange) / 30%);
+  outline-offset: 1px;
+}
+.courier-cash-check {
+  min-height: 44px;
+}
+
+/* ---------- Historique ---------- */
+.courier-history-item {
+  display: flex;
+  align-items: center;
+  padding: 16px 18px;
+}
+.courier-history-item strong {
+  color: rgb(var(--lt-ink));
+}
+.courier-history-item div span {
+  color: rgb(var(--lt-muted));
+}
+
+/* ---------- Profil ---------- */
+.courier-profile {
+  display: flex;
+  align-items: center;
+  padding: 24px;
+}
+.courier-profile h2 {
+  color: rgb(var(--lt-green-dark));
+}
+.courier-logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-color: rgb(var(--lt-danger) / 35%);
+  border-radius: 999px;
+  color: rgb(var(--lt-danger));
+  transition: transform var(--lt-duration-fast) var(--lt-ease-out);
+}
+.courier-logout:hover {
+  background: rgb(var(--lt-danger-soft));
+}
+.courier-logout:active {
+  transform: scale(0.97);
+}
+
+/* ---------- Navigation basse : indicateur actif anime ---------- */
+.courier-bottom-nav {
+  border-top-color: rgb(var(--lt-line));
+  box-shadow: 0 -6px 20px rgb(23 61 32 / 8%);
+}
+.courier-bottom-nav button {
+  transition:
+    color var(--lt-duration-fast) var(--lt-ease-out),
+    transform var(--lt-duration-fast) var(--lt-ease-out);
+}
+.courier-bottom-nav button::before {
+  position: absolute;
+  top: -7px;
+  left: 30%;
+  width: 40%;
+  height: 3px;
+  border-radius: 0 0 4px 4px;
+  background: rgb(var(--lt-orange));
+  content: '';
+  transform: scaleX(0);
+  transition: transform var(--lt-duration-base) var(--lt-ease-out);
+}
+.courier-bottom-nav button.is-active {
+  color: rgb(var(--lt-green-dark));
+  background: rgb(var(--lt-green-soft));
+}
+.courier-bottom-nav button.is-active::before {
+  transform: scaleX(1);
+}
+.courier-bottom-nav button:active {
+  transform: scale(0.95);
+}
+.courier-nav-badge {
+  color: #222222;
+  background: rgb(var(--lt-orange));
+  font-weight: 800;
+}
+
+@media (max-width: 600px) {
+  .courier-offer h2 {
+    font-size: 1.15rem;
+  }
+  .courier-panel,
+  .courier-profile {
+    padding: 18px;
+  }
+  .courier-history-item > .lt-badge {
+    margin-left: 54px;
+  }
+}
+
+/* Les toasts passent au-dessus de la navigation basse. */
+body:has(.courier-bottom-nav) .lt-toast-region {
+  bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Petits ecrans : l'en-tete garde logo, avatar et disponibilite sur une ligne. */
+.courier-availability {
+  white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .courier-header__profile > span:last-child {
+    display: none;
+  }
+  .courier-contact {
+    border-radius: var(--lt-radius-card);
+    padding-block: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .courier-availability:active,
+  .courier-contact:active,
+  .courier-logout:active,
+  .courier-bottom-nav button:active {
+    transform: none;
+  }
+  .courier-bottom-nav button::before,
+  .courier-availability__switch::after {
+    transition: none;
+  }
+}

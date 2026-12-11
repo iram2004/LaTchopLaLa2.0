@@ -5,7 +5,13 @@ import { useCart } from './CartContext.jsx';
 import { useAuth } from '../../app/providers.jsx';
 import { api, formatXaf } from '../../shared/api/client.js';
 import { Button } from '../../shared/components/Button.jsx';
-import { Icon } from '../../shared/components/Icon.jsx';
+import { AnimatedNumber } from '../../shared/components/AnimatedNumber.jsx';
+import { Card } from '../../shared/components/Card.jsx';
+import { EmptyState } from '../../shared/components/EmptyState.jsx';
+import { SkeletonList } from '../../shared/components/Skeleton.jsx';
+import { staggerProps } from '../../shared/components/stagger.js';
+import { useToast } from '../../shared/components/Toast.jsx';
+import '../client/client.css';
 
 const emptyAddress = { street: '', district: '', city: 'Douala' };
 
@@ -15,7 +21,13 @@ export function CartPage() {
   const navigate = useNavigate();
   const { user, ready } = useAuth();
   const { cart, itemCount, loading, error, refresh, updateQuantity, removeItem } = useCart();
-  const [feedback, setFeedback] = useState(null);
+  const toast = useToast();
+  // Retours d'action en toasts (succes vert, erreur rouge) ; l'erreur de chargement reste en ligne.
+  const setFeedback = (next) => {
+    if (!next) return;
+    if (next.type === 'error') toast.error(next.message);
+    else toast.success(next.message);
+  };
   const [mode, setMode] = useState('DELIVERY');
   const [addresses, setAddresses] = useState([]);
   const [addressId, setAddressId] = useState('new');
@@ -124,7 +136,7 @@ export function CartPage() {
   return (
     <>
       <AuthHeader onAuthClick={handleAuthClick} />
-      <main className="cart-page">
+      <main className="cart-page lt-app lt-page">
         <div className="page-container cart-page__container">
           <nav aria-label="Fil d’Ariane" className="restaurant-breadcrumb">
             <Link to="/restaurants">Restaurants</Link>
@@ -149,39 +161,46 @@ export function CartPage() {
             )}
           </div>
 
-          {(error || feedback) && (
-            <p
-              className={`cart-feedback${feedback?.type ? ` cart-feedback--${feedback.type}` : ''}`}
-              role={feedback?.type === 'error' || error ? 'alert' : 'status'}
-            >
-              {feedback?.message || error}
+          {error && (
+            <p className="cart-feedback cart-feedback--error" role="alert">
+              {error}
             </p>
           )}
 
           {ready && !user && (
-            <section className="cart-empty">
-              <h2>Connectez-vous pour retrouver votre panier</h2>
-              <p>Votre panier est conservé dans votre compte, même après déconnexion.</p>
-              <Button href="/connexion">Se connecter</Button>
-            </section>
+            <Card panel>
+              <EmptyState
+                action={<Button href="/connexion">Se connecter</Button>}
+                description="Votre panier est conservé dans votre compte, même après déconnexion."
+                illustration="cart"
+                title="Connectez-vous pour retrouver votre panier"
+              />
+            </Card>
           )}
 
           {user && !isClient && (
-            <section className="cart-empty">
-              <h2>Le panier est réservé aux clients</h2>
-              <p>Connectez-vous avec un compte client pour commander.</p>
-            </section>
+            <Card panel>
+              <EmptyState
+                description="Connectez-vous avec un compte client pour commander."
+                illustration="cart"
+                title="Le panier est réservé aux clients"
+              />
+            </Card>
+          )}
+
+          {isClient && loading && cart.items.length === 0 && (
+            <SkeletonList count={3} label="Chargement du panier…" />
           )}
 
           {isClient && !loading && cart.items.length === 0 && (
-            <section aria-labelledby="cart-empty-title" className="cart-empty">
-              <span aria-hidden="true" className="cart-empty__icon">
-                <Icon name="cart" size={30} />
-              </span>
-              <h2 id="cart-empty-title">Votre panier est vide</h2>
-              <p>Parcourez les restaurants pour trouver un plat qui vous plaît.</p>
-              <Button href="/restaurants">Explorer les restaurants</Button>
-            </section>
+            <Card panel>
+              <EmptyState
+                action={<Button href="/restaurants">Explorer les restaurants</Button>}
+                description="Parcourez les restaurants pour trouver un plat qui vous plaît."
+                illustration="cart"
+                title="Votre panier est vide"
+              />
+            </Card>
           )}
 
           {isClient && cart.items.length > 0 && (
@@ -189,8 +208,12 @@ export function CartPage() {
               <section aria-labelledby="cart-items-title" className="cart-items">
                 <h2 id="cart-items-title">Articles ({itemCount})</h2>
                 <div className="cart-items__list">
-                  {cart.items.map((item) => (
-                    <article className="cart-item" key={item.id}>
+                  {cart.items.map((item, index) => (
+                    <article
+                      className={`cart-item ${staggerProps(index).className}`}
+                      key={item.id}
+                      style={staggerProps(index).style}
+                    >
                       <div className="cart-item__details">
                         <h3>{item.name}</h3>
                         {item.options.length > 0 && (
@@ -215,7 +238,13 @@ export function CartPage() {
                           >
                             −
                           </button>
-                          <output aria-live="polite">{item.quantity}</output>
+                          <output
+                            aria-live="polite"
+                            className="motion-safe:animate-lt-bump"
+                            key={item.quantity}
+                          >
+                            {item.quantity}
+                          </output>
                           <button
                             aria-label={`Augmenter la quantité de ${item.name}`}
                             disabled={item.quantity >= 99}
@@ -376,7 +405,12 @@ export function CartPage() {
                 </div>
                 <div className="cart-summary__total">
                   <span>Total à payer</span>
-                  <strong>{formatXaf(total)}</strong>
+                  <AnimatedNumber
+                    className="cart-summary__total-value"
+                    duration={400}
+                    format={formatXaf}
+                    value={total}
+                  />
                 </div>
                 <fieldset className="checkout-block">
                   <legend>Paiement</legend>
@@ -403,10 +437,11 @@ export function CartPage() {
                 </fieldset>
                 <Button
                   className="cart-checkout-button"
-                  disabled={submitting || hasUnavailable}
+                  disabled={hasUnavailable}
+                  loading={submitting}
                   type="submit"
                 >
-                  {submitting ? 'Validation…' : 'Valider la commande'}
+                  Valider la commande
                 </Button>
                 <p className="cart-summary__note">
                   Les prix sont recalculés et figés par le serveur à la validation.

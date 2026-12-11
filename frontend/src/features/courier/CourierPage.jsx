@@ -1,13 +1,23 @@
 // Espace livreur (maquette « interfaces pro ») branche sur l'API :
 // disponibilite, courses de la zone (F-43, premier qui accepte), statuts et code a 4 chiffres (F-45).
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Avatar } from '../../shared/components/Avatar.jsx';
 import { Button } from '../../shared/components/Button.jsx';
+import { Card } from '../../shared/components/Card.jsx';
+import { EmptyState } from '../../shared/components/EmptyState.jsx';
 import { Icon } from '../../shared/components/Icon.jsx';
+import { PageTransition } from '../../shared/components/PageTransition.jsx';
+import { ProgressRing } from '../../shared/components/ProgressRing.jsx';
+import { ProgressSteps } from '../../shared/components/ProgressSteps.jsx';
+import { SkeletonList } from '../../shared/components/Skeleton.jsx';
+import { StatusBadge } from '../../shared/components/StatusBadge.jsx';
+import { useToast } from '../../shared/components/Toast.jsx';
 import { api, formatDateTime, formatXaf } from '../../shared/api/client.js';
 import { usePolling } from '../../shared/hooks/usePolling.js';
 import { useAuth } from '../../app/providers.jsx';
 import { ORDER_STATUS_LABELS } from '../../shared/constants/orderStatus.js';
+import './courier.css';
 
 const tabs = [
   { id: 'courses', label: 'Courses', icon: 'truck' },
@@ -16,23 +26,8 @@ const tabs = [
   { id: 'profile', label: 'Profil', icon: 'shield' },
 ];
 
-function initials(name = '') {
-  return name
-    .split(' ')
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
-}
-
-function StatusMark({ children, kind = 'positive' }) {
-  return (
-    <span className={`courier-status courier-status--${kind}`}>
-      <Icon name={kind === 'error' ? 'close' : 'check'} size={15} />
-      {children}
-    </span>
-  );
-}
+// Echelle de l'anneau d'attente : plein apres 10 minutes (indicatif, la course n'expire pas).
+const WAIT_SCALE_MS = 10 * 60 * 1000;
 
 function Feedback({ children, kind = 'success' }) {
   return (
@@ -51,20 +46,59 @@ function paymentLabel(order) {
     : 'Payée en ligne';
 }
 
-function OfferCard({ delivery, onAccept, disabled }) {
+// Horloge locale (rafraichie chaque seconde) pour l'anneau d'attente.
+function useNow(intervalMs = 1000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(timer);
+  }, [intervalMs]);
+  return now;
+}
+
+// Anneau circulaire : temps ecoule depuis la proposition de la course.
+function WaitingRing({ since }) {
+  const now = useNow();
+  const elapsed = Math.max(0, now - new Date(since).getTime());
+  const minutes = Math.floor(elapsed / 60000);
+  const seconds = Math.floor((elapsed % 60000) / 1000);
+  const label = minutes >= 60 ? '+1 h' : `${minutes}:${String(seconds).padStart(2, '0')}`;
+  return (
+    <span className="courier-wait">
+      <ProgressRing
+        label={label}
+        size={54}
+        title={`Course en attente depuis ${minutes} minute${minutes > 1 ? 's' : ''}`}
+        value={elapsed / WAIT_SCALE_MS}
+      />
+      <small aria-hidden="true">en attente</small>
+    </span>
+  );
+}
+
+function OfferCard({ delivery, onAccept, disabled, loading, index }) {
   const { order } = delivery;
   return (
-    <article className="courier-offer">
+    <Card
+      accent="orange"
+      as="article"
+      className="courier-offer"
+      padded={false}
+      staggerIndex={index}
+    >
       <div className="courier-offer__topline">
-        <span className="courier-offer__label">Course proposée</span>
-        <StatusMark kind={order.paymentMethod === 'CASH' ? 'warning' : 'positive'}>
-          {paymentLabel(order)}
-        </StatusMark>
+        <div>
+          <span className="courier-offer__label">Course proposée</span>
+          <h2>{order.restaurant.name}</h2>
+          <p className="courier-offer__number">
+            Commande n° {order.number} · {ORDER_STATUS_LABELS[order.status]}
+          </p>
+        </div>
+        <WaitingRing since={delivery.createdAt} />
       </div>
-      <h2>{order.restaurant.name}</h2>
-      <p className="courier-offer__number">
-        Commande n° {order.number} · {ORDER_STATUS_LABELS[order.status]}
-      </p>
+      <StatusBadge tone={order.paymentMethod === 'CASH' ? 'pending' : 'success'}>
+        {paymentLabel(order)}
+      </StatusBadge>
       <div className="courier-route" aria-label="Trajet de la course">
         <div className="courier-route__point">
           <span
@@ -98,11 +132,12 @@ function OfferCard({ delivery, onAccept, disabled }) {
       <Button
         className="courier-primary-action"
         disabled={disabled}
+        loading={loading}
         onClick={() => onAccept(delivery)}
       >
         Accepter la course <Icon name="arrowRight" size={18} />
       </Button>
-    </article>
+    </Card>
   );
 }
 
@@ -116,20 +151,18 @@ const STAGES = [
 function DeliveryProgress({ status }) {
   const activeIndex = STAGES.findIndex((step) => step.id === status);
   return (
-    <ol aria-label="Étapes de livraison" className="courier-progress">
-      {STAGES.map((step, index) => (
-        <li className={index <= activeIndex ? 'is-complete' : ''} key={step.id}>
-          <span aria-hidden="true" className="courier-progress__dot">
-            {index < activeIndex ? <Icon name="check" size={14} /> : index + 1}
-          </span>
-          <span>{step.label}</span>
-        </li>
-      ))}
-    </ol>
+    <div className="courier-progress-wrap">
+      <ProgressSteps
+        currentIndex={activeIndex}
+        finished={status === 'DELIVERED'}
+        label="Étapes de livraison"
+        steps={STAGES}
+      />
+    </div>
   );
 }
 
-function ActiveCourse({ delivery, onStatus, onConfirm }) {
+function ActiveCourse({ delivery, onStatus, onConfirm, busy }) {
   const { order } = delivery;
   const [code, setCode] = useState('');
   const [cashCollected, setCashCollected] = useState(false);
@@ -137,15 +170,22 @@ function ActiveCourse({ delivery, onStatus, onConfirm }) {
   const isCash = order.paymentMethod === 'CASH';
 
   return (
-    <section aria-labelledby="courier-active-title" className="courier-panel courier-active">
+    <Card
+      accent="green"
+      aria-labelledby="courier-active-title"
+      as="section"
+      className="courier-panel courier-active"
+      padded={false}
+      panel
+    >
       <div className="courier-panel__heading">
         <div>
           <p className="courier-eyebrow">Commande n° {order.number}</p>
           <h2 id="courier-active-title">{order.restaurant.name}</h2>
         </div>
-        <StatusMark kind="warning">
+        <StatusBadge tone="pending">
           {STAGES.find((s) => s.id === delivery.status)?.label}
-        </StatusMark>
+        </StatusBadge>
       </div>
       <DeliveryProgress status={delivery.status} />
       <div className="courier-active__address">
@@ -168,7 +208,7 @@ function ActiveCourse({ delivery, onStatus, onConfirm }) {
         </p>
       )}
       <div className="courier-active__payment">
-        <StatusMark kind={isCash ? 'warning' : 'positive'}>{paymentLabel(order)}</StatusMark>
+        <StatusBadge tone={isCash ? 'pending' : 'success'}>{paymentLabel(order)}</StatusBadge>
         <span>Commande : {ORDER_STATUS_LABELS[order.status]}</span>
       </div>
       {delivery.status === 'ACCEPTED' && (
@@ -181,6 +221,7 @@ function ActiveCourse({ delivery, onStatus, onConfirm }) {
           <Button
             className="courier-primary-action courier-primary-action--large"
             disabled={order.status !== 'READY'}
+            loading={busy}
             onClick={() => onStatus(delivery, 'PICKED_UP')}
           >
             Confirmer la récupération <Icon name="arrowRight" size={19} />
@@ -190,6 +231,7 @@ function ActiveCourse({ delivery, onStatus, onConfirm }) {
       {delivery.status === 'PICKED_UP' && (
         <Button
           className="courier-primary-action courier-primary-action--large"
+          loading={busy}
           onClick={() => onStatus(delivery, 'DELIVERING')}
         >
           Partir vers le client <Icon name="arrowRight" size={19} />
@@ -214,7 +256,7 @@ function ActiveCourse({ delivery, onStatus, onConfirm }) {
             restant(s)).
           </span>
           {isCash && (
-            <label className="checkout-choice">
+            <label className="checkout-choice courier-cash-check">
               <input
                 checked={cashCollected}
                 onChange={(event) => setCashCollected(event.target.checked)}
@@ -226,26 +268,33 @@ function ActiveCourse({ delivery, onStatus, onConfirm }) {
           <Button
             className="courier-primary-action courier-primary-action--large"
             disabled={!codeIsValid || (isCash && !cashCollected)}
+            loading={busy}
             onClick={() => onConfirm(delivery, code, isCash ? cashCollected : undefined)}
           >
             Confirmer la livraison <Icon name="check" size={19} />
           </Button>
         </div>
       )}
-    </section>
+    </Card>
   );
 }
 
 export function CourierPage() {
   const navigate = useNavigate();
+  const toast = useToast();
   const { user, logout, reloadUser } = useAuth();
   const [tab, setTab] = useState('courses');
   const [available, setAvailable] = useState(Boolean(user?.isAvailable));
   const [offers, setOffers] = useState([]);
   const [active, setActive] = useState([]);
   const [history, setHistory] = useState([]);
+  const [loaded, setLoaded] = useState(false);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  // Erreur de rafraichissement (persistante tant que l'API ne repond pas) ; les retours
+  // d'action passent par des toasts.
   const [feedback, setFeedback] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [actingId, setActingId] = useState(null);
 
   const load = useCallback(async () => {
     const [availableData, activeData] = await Promise.all([
@@ -255,10 +304,14 @@ export function CourierPage() {
     setOffers(availableData.items);
     setAvailable(Boolean(availableData.isAvailable));
     setActive(activeData.items);
+    setLoaded(true);
   }, []);
 
   usePolling(
-    () => load().catch((error) => setFeedback({ kind: 'error', text: error.message })),
+    () =>
+      load()
+        .then(() => setFeedback(null))
+        .catch((error) => setFeedback({ kind: 'error', text: error.message })),
     5000,
   );
 
@@ -267,23 +320,26 @@ export function CourierPage() {
       const data = await api('/deliveries/mine', { query: { active: 'false', size: 50 } });
       setHistory(data.items);
     } catch (error) {
-      setFeedback({ kind: 'error', text: error.message });
+      toast.error(error.message);
+    } finally {
+      setHistoryLoaded(true);
     }
   }
 
-  async function run(action, success, nextTab) {
+  async function run(action, success, nextTab, id = null) {
     setBusy(true);
-    setFeedback(null);
+    setActingId(id);
     try {
       await action();
-      if (success) setFeedback({ kind: 'success', text: success });
+      if (success) toast.success(success);
       if (nextTab) setTab(nextTab);
       await load();
     } catch (error) {
-      setFeedback({ kind: 'error', text: error.message });
+      toast.error(error.message);
       await load().catch(() => null);
     } finally {
       setBusy(false);
+      setActingId(null);
     }
   }
 
@@ -304,6 +360,7 @@ export function CourierPage() {
       () => api(`/deliveries/${delivery.id}/accept`, { method: 'POST' }),
       `Course n° ${delivery.order.number} acceptée.`,
       'active',
+      delivery.id,
     );
 
   const changeStatus = (delivery, status) =>
@@ -337,15 +394,13 @@ export function CourierPage() {
   }).format(new Date());
 
   return (
-    <main className="courier-app">
+    <main className="courier-app lt-app">
       <header className="courier-header">
         <a aria-label="LaTchopLaLa, accueil" className="courier-brand" href="/">
           <img alt="LaTchop Là Là" height="46" src="/latchoplala-logo.jpeg" width="146" />
         </a>
         <div className="courier-header__profile">
-          <span className="courier-avatar" aria-hidden="true">
-            {initials(user?.name)}
-          </span>
+          <Avatar name={user?.name} size={42} />
           <span>
             <strong>{user?.name}</strong>
             <small>Livreur · {user?.zone ?? 'zone non définie'}</small>
@@ -366,145 +421,173 @@ export function CourierPage() {
 
       <div className="courier-content">
         {feedback && <Feedback kind={feedback.kind}>{feedback.text}</Feedback>}
-        {tab === 'courses' && (
-          <section aria-labelledby="courier-offers-title">
-            <div className="courier-page-heading">
-              <div>
-                <p className="courier-eyebrow">{today}</p>
-                <h1 id="courier-offers-title">Courses disponibles</h1>
+        <PageTransition key={tab}>
+          {tab === 'courses' && (
+            <section aria-labelledby="courier-offers-title">
+              <div className="courier-page-heading">
+                <div>
+                  <p className="courier-eyebrow">{today}</p>
+                  <h1 id="courier-offers-title">Courses disponibles</h1>
+                </div>
+                <span className="courier-count">
+                  {offers.length} proposition{offers.length === 1 ? '' : 's'}
+                </span>
               </div>
-              <span className="courier-count">
-                {offers.length} proposition{offers.length === 1 ? '' : 's'}
-              </span>
-            </div>
-            {!available && (
-              <div className="courier-empty courier-empty--notice">
-                <strong>Vous êtes hors ligne</strong>
-                <p>Activez votre disponibilité pour accepter des courses.</p>
-              </div>
-            )}
-            {offers.length > 0 ? (
-              <div className="courier-offer-list">
-                {offers.map((delivery) => (
-                  <OfferCard
-                    delivery={delivery}
-                    disabled={busy || !available}
-                    key={delivery.id}
-                    onAccept={accept}
+              {loaded && !available && (
+                <Card accent="orange" className="courier-offline">
+                  <span aria-hidden="true" className="courier-offline__icon">
+                    <Icon name="alert" size={20} />
+                  </span>
+                  <div>
+                    <strong>Vous êtes hors ligne</strong>
+                    <p>Activez votre disponibilité pour accepter des courses.</p>
+                  </div>
+                </Card>
+              )}
+              {!loaded ? (
+                <SkeletonList count={2} label="Chargement des courses…" />
+              ) : offers.length > 0 ? (
+                <div className="courier-offer-list">
+                  {offers.map((delivery, index) => (
+                    <OfferCard
+                      delivery={delivery}
+                      disabled={busy || !available}
+                      index={index}
+                      key={delivery.id}
+                      loading={actingId === delivery.id}
+                      onAccept={accept}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <Card panel>
+                  <EmptyState
+                    description="Les nouvelles propositions de votre zone apparaîtront ici (actualisation toutes les 5 s)."
+                    illustration="deliveries"
+                    title="Aucune course pour le moment"
                   />
-                ))}
-              </div>
-            ) : (
-              <div className="courier-empty">
-                <span aria-hidden="true" className="courier-empty__icon">
-                  <Icon name="truck" size={25} />
-                </span>
-                <h2>Aucune course pour le moment</h2>
-                <p>
-                  Les nouvelles propositions de votre zone apparaîtront ici (actualisation toutes
-                  les 5 s).
-                </p>
-              </div>
-            )}
-          </section>
-        )}
+                </Card>
+              )}
+            </section>
+          )}
 
-        {tab === 'active' && (
-          <section aria-labelledby="courier-active-page-title">
-            <div className="courier-page-heading">
-              <div>
-                <p className="courier-eyebrow">Votre tournée</p>
-                <h1 id="courier-active-page-title">Course en cours</h1>
+          {tab === 'active' && (
+            <section aria-labelledby="courier-active-page-title">
+              <div className="courier-page-heading">
+                <div>
+                  <p className="courier-eyebrow">Votre tournée</p>
+                  <h1 id="courier-active-page-title">Course en cours</h1>
+                </div>
               </div>
-            </div>
-            {active.length ? (
-              active.map((delivery) => (
-                <ActiveCourse
-                  delivery={delivery}
-                  key={delivery.id}
-                  onConfirm={confirm}
-                  onStatus={changeStatus}
-                />
-              ))
-            ) : (
-              <div className="courier-empty">
-                <span aria-hidden="true" className="courier-empty__icon">
-                  <Icon name="clock" size={25} />
-                </span>
-                <h2>Aucune course en cours</h2>
-                <p>Acceptez une course disponible pour commencer votre tournée.</p>
-                <Button onClick={() => setTab('courses')} variant="outline">
-                  Voir les courses
-                </Button>
-              </div>
-            )}
-          </section>
-        )}
+              {!loaded ? (
+                <SkeletonList count={1} label="Chargement de la course…" />
+              ) : active.length ? (
+                active.map((delivery) => (
+                  <ActiveCourse
+                    busy={busy}
+                    delivery={delivery}
+                    key={delivery.id}
+                    onConfirm={confirm}
+                    onStatus={changeStatus}
+                  />
+                ))
+              ) : (
+                <Card panel>
+                  <EmptyState
+                    action={
+                      <Button onClick={() => setTab('courses')} variant="outline">
+                        Voir les courses
+                      </Button>
+                    }
+                    description="Acceptez une course disponible pour commencer votre tournée."
+                    illustration="deliveries"
+                    title="Aucune course en cours"
+                  />
+                </Card>
+              )}
+            </section>
+          )}
 
-        {tab === 'history' && (
-          <section aria-labelledby="courier-history-title">
-            <div className="courier-page-heading">
-              <div>
-                <p className="courier-eyebrow">Vos livraisons terminées</p>
-                <h1 id="courier-history-title">Historique</h1>
-              </div>
-            </div>
-            {history.length ? (
-              <div className="courier-history-list">
-                {history.map((delivery) => (
-                  <article className="courier-history-item" key={delivery.id}>
-                    <span className="courier-history-item__icon">
-                      <Icon name="check" size={19} />
-                    </span>
-                    <div>
-                      <strong>{delivery.order.restaurant.name}</strong>
-                      <span>
-                        Commande n° {delivery.order.number} · {formatDateTime(delivery.deliveredAt)}
-                      </span>
-                      <span>{delivery.order.deliveryAddress}</span>
-                    </div>
-                    <StatusMark>Livrée</StatusMark>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <div className="courier-empty">
-                <h2>Aucune livraison terminée</h2>
-                <p>Vos courses terminées apparaîtront ici.</p>
-              </div>
-            )}
-          </section>
-        )}
-
-        {tab === 'profile' && (
-          <section aria-labelledby="courier-profile-title">
-            <div className="courier-page-heading">
-              <div>
-                <p className="courier-eyebrow">Votre compte</p>
-                <h1 id="courier-profile-title">Profil</h1>
-              </div>
-            </div>
-            <div className="courier-panel courier-profile">
-              <span className="courier-avatar courier-avatar--large" aria-hidden="true">
-                {initials(user?.name)}
-              </span>
-              <div>
-                <h2>{user?.name}</h2>
-                <p>
-                  Livreur · {user?.zone ?? 'zone non définie'} · {user?.email}
-                </p>
-                {user?.phone && (
-                  <a href={`tel:${user.phone}`}>
-                    <Icon name="phone" size={17} /> {user.phone}
-                  </a>
+          {tab === 'history' && (
+            <section aria-labelledby="courier-history-title">
+              <div className="courier-page-heading">
+                <div>
+                  <p className="courier-eyebrow">Vos livraisons terminées</p>
+                  <h1 id="courier-history-title">Historique</h1>
+                </div>
+                {historyLoaded && history.length > 0 && (
+                  <span className="courier-count courier-count--green">
+                    {history.length} livraison{history.length === 1 ? '' : 's'}
+                  </span>
                 )}
               </div>
-            </div>
-            <button className="courier-logout" onClick={handleLogout} type="button">
-              Se déconnecter
-            </button>
-          </section>
-        )}
+              {!historyLoaded ? (
+                <SkeletonList count={3} label="Chargement de l’historique…" />
+              ) : history.length ? (
+                <div className="courier-history-list">
+                  {history.map((delivery, index) => (
+                    <Card
+                      as="article"
+                      className="courier-history-item"
+                      key={delivery.id}
+                      padded={false}
+                      staggerIndex={index}
+                    >
+                      <span className="courier-history-item__icon">
+                        <Icon name="check" size={19} />
+                      </span>
+                      <div>
+                        <strong>{delivery.order.restaurant.name}</strong>
+                        <span>
+                          Commande n° {delivery.order.number} ·{' '}
+                          {formatDateTime(delivery.deliveredAt)}
+                        </span>
+                        <span>{delivery.order.deliveryAddress}</span>
+                      </div>
+                      <StatusBadge tone="success">Livrée</StatusBadge>
+                    </Card>
+                  ))}
+                </div>
+              ) : (
+                <Card panel>
+                  <EmptyState
+                    description="Vos courses terminées apparaîtront ici."
+                    illustration="orders"
+                    title="Aucune livraison terminée"
+                  />
+                </Card>
+              )}
+            </section>
+          )}
+
+          {tab === 'profile' && (
+            <section aria-labelledby="courier-profile-title">
+              <div className="courier-page-heading">
+                <div>
+                  <p className="courier-eyebrow">Votre compte</p>
+                  <h1 id="courier-profile-title">Profil</h1>
+                </div>
+              </div>
+              <Card accent="green" className="courier-panel courier-profile" padded={false} panel>
+                <Avatar name={user?.name} size={64} />
+                <div>
+                  <h2>{user?.name}</h2>
+                  <p>
+                    Livreur · {user?.zone ?? 'zone non définie'} · {user?.email}
+                  </p>
+                  {user?.phone && (
+                    <a href={`tel:${user.phone}`}>
+                      <Icon name="phone" size={17} /> {user.phone}
+                    </a>
+                  )}
+                </div>
+              </Card>
+              <button className="courier-logout" onClick={handleLogout} type="button">
+                <Icon name="logout" size={18} /> Se déconnecter
+              </button>
+            </section>
+          )}
+        </PageTransition>
       </div>
 
       <nav aria-label="Navigation livreur" className="courier-bottom-nav">
@@ -515,7 +598,6 @@ export function CourierPage() {
             key={item.id}
             onClick={() => {
               setTab(item.id);
-              setFeedback(null);
               if (item.id === 'history') loadHistory();
             }}
             type="button"
@@ -523,7 +605,9 @@ export function CourierPage() {
             <Icon name={item.icon} size={21} />
             <span>{item.label}</span>
             {item.id === 'active' && active.length > 0 && (
-              <span className="courier-nav-badge">{active.length}</span>
+              <span className="courier-nav-badge motion-safe:animate-lt-bump" key={active.length}>
+                {active.length}
+              </span>
             )}
           </button>
         ))}

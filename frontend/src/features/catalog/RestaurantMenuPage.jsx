@@ -7,7 +7,13 @@ import { useCart } from '../cart/CartContext.jsx';
 import { useAuth } from '../../app/providers.jsx';
 import { api, formatDateTime, formatXaf } from '../../shared/api/client.js';
 import { Button } from '../../shared/components/Button.jsx';
+import { AnimatedCheck } from '../../shared/components/AnimatedCheck.jsx';
+import { Card } from '../../shared/components/Card.jsx';
+import { EmptyState } from '../../shared/components/EmptyState.jsx';
 import { Icon } from '../../shared/components/Icon.jsx';
+import { SkeletonList } from '../../shared/components/Skeleton.jsx';
+import { staggerProps } from '../../shared/components/stagger.js';
+import '../client/client.css';
 import {
   formatOpeningHours,
   formatRating,
@@ -137,6 +143,7 @@ function DishCustomization({ dish, restaurantOpen, onAdd }) {
             className={`dish-customization__feedback${feedback.kind === 'error' ? ' is-error' : ''}`}
             role={feedback.kind === 'error' ? 'alert' : 'status'}
           >
+            {feedback.kind === 'success' && <AnimatedCheck size={20} />}
             {feedback.text}
             {feedback.kind === 'success' && (
               <>
@@ -146,7 +153,7 @@ function DishCustomization({ dish, restaurantOpen, onAdd }) {
             )}
           </p>
         )}
-        <Button disabled={busy || unavailable} onClick={() => addToCart(false)}>
+        <Button disabled={unavailable} loading={busy} onClick={() => addToCart(false)}>
           {unavailable
             ? restaurantOpen
               ? 'Plat indisponible'
@@ -237,7 +244,7 @@ export function RestaurantMenuPage() {
         onSearchSubmit={({ query: searchQuery }) => setQuery(searchQuery)}
         query={query}
       />
-      <main className="restaurant-detail-page">
+      <main className="restaurant-detail-page lt-app lt-page">
         <div className="page-container restaurant-detail__container">
           <nav aria-label="Fil d’Ariane" className="restaurant-breadcrumb">
             <Link to="/restaurants">Restaurants</Link>
@@ -245,11 +252,7 @@ export function RestaurantMenuPage() {
             <span>{restaurant?.name ?? (loading ? 'Chargement…' : 'Restaurant introuvable')}</span>
           </nav>
 
-          {loading && (
-            <p className="restaurant-feedback" role="status">
-              Chargement du menu…
-            </p>
-          )}
+          {loading && <SkeletonList count={3} label="Chargement du menu…" media />}
           {error && (
             <p className="restaurant-feedback restaurant-feedback--error" role="alert">
               {error}
@@ -339,9 +342,11 @@ export function RestaurantMenuPage() {
                 </div>
 
                 {searching && visibleCategories.length === 0 && (
-                  <p className="restaurant-feedback" role="status">
-                    Aucun plat ne correspond à « {query.trim()} ».
-                  </p>
+                  <EmptyState
+                    description="Essayez un autre nom de plat."
+                    illustration="search"
+                    title={`Aucun plat ne correspond à « ${query.trim()} ».`}
+                  />
                 )}
                 {categories.length > 0 ? (
                   visibleCategories.map((category) => (
@@ -353,10 +358,11 @@ export function RestaurantMenuPage() {
                     >
                       <h3 id={`menu-title-${category.id}`}>{category.name}</h3>
                       <div className="restaurant-menu__dishes">
-                        {category.dishes.map((dish) => (
+                        {category.dishes.map((dish, index) => (
                           <article
-                            className={`menu-dish${dish.available ? '' : ' menu-dish--unavailable'}`}
+                            className={`menu-dish${dish.available ? '' : ' menu-dish--unavailable'} ${staggerProps(index).className}`}
                             key={dish.id}
+                            style={staggerProps(index).style}
                           >
                             <DishImage className="menu-dish__photo" src={dish.photo} />
                             <div className="menu-dish__copy">
@@ -376,9 +382,11 @@ export function RestaurantMenuPage() {
                     </section>
                   ))
                 ) : (
-                  <p className="restaurant-feedback" role="status">
-                    Le menu de ce restaurant n’est pas encore disponible.
-                  </p>
+                  <EmptyState
+                    description="Revenez bientôt : le restaurant prépare sa carte."
+                    illustration="menu"
+                    title="Le menu de ce restaurant n’est pas encore disponible."
+                  />
                 )}
               </section>
 
@@ -406,11 +414,14 @@ export function RestaurantMenuPage() {
           )}
 
           {!loading && !restaurant && !error && (
-            <section aria-labelledby="restaurant-not-found" className="restaurant-not-found">
-              <h1 id="restaurant-not-found">Restaurant introuvable</h1>
-              <p>Cette adresse ne correspond à aucun restaurant du catalogue.</p>
-              <Button href="/restaurants">Retour au catalogue</Button>
-            </section>
+            <Card as="section" className="restaurant-not-found" panel>
+              <EmptyState
+                action={<Button href="/restaurants">Retour au catalogue</Button>}
+                description="Cette adresse ne correspond à aucun restaurant du catalogue."
+                illustration="search"
+                title="Restaurant introuvable"
+              />
+            </Card>
           )}
         </div>
       </main>

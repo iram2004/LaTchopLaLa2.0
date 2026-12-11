@@ -1,7 +1,15 @@
 // Panier conserve cote serveur (F-20) : il survit a la deconnexion et suit le client
 // sur tous ses appareils. Un seul restaurant par panier (F-21) : le serveur renvoie 409
 // avec details.requiresConfirmation, et l'interface redemande avec confirmReplace.
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { api } from '../../shared/api/client.js';
 import { useAuth } from '../../app/providers.jsx';
 
@@ -46,6 +54,21 @@ export function CartProvider({ children }) {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Rebond de l'icone du panier quand le nombre d'articles augmente (classe CSS rejouee ;
+  // mouvement reduit : aucune animation, voir client.css).
+  const previousCount = useRef(cart.itemCount ?? 0);
+  useEffect(() => {
+    const count = cart.itemCount ?? 0;
+    if (count > previousCount.current) {
+      document.querySelectorAll('.cart-button').forEach((button) => {
+        button.classList.remove('is-bumping');
+        void button.offsetWidth;
+        button.classList.add('is-bumping');
+      });
+    }
+    previousCount.current = count;
+  }, [cart.itemCount]);
 
   // Renvoie 'added', 'replace-required' (avec le restaurant actuel) ou 'login-required'.
   const addItem = useCallback(
