@@ -48,8 +48,56 @@
   color: rgb(var(--lt-orange-ink));
   background: rgb(var(--lt-orange-soft));
 }
+/* Couverture : photo du livreur LaTchopLaLa (la meme que l'accueil public), voile vert
+   fonce a gauche pour un texte blanc lisible (contraste > 12:1). */
+.client-home__welcome {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 260px;
+  align-content: center;
+  padding: clamp(24px, 4vw, 44px);
+  border-radius: 20px;
+  color: #ffffff;
+  background:
+    linear-gradient(
+      90deg,
+      rgb(17 48 26 / 94%) 0%,
+      rgb(17 48 26 / 78%) 45%,
+      rgb(17 48 26 / 18%) 100%
+    ),
+    url('/images/livreur-accueil.jpg') 74% 45% / cover no-repeat,
+    #173d20;
+  box-shadow: var(--lt-shadow-card);
+  animation: lt-fade-up var(--lt-duration-slow) var(--lt-ease-out) both;
+}
+.client-home__welcome > div,
+.client-home__welcome .catalog-search {
+  max-width: 560px;
+}
 .client-home__welcome h1 {
-  color: rgb(var(--lt-green-dark));
+  max-width: 16ch;
+  color: #ffffff;
+  font-size: clamp(1.6rem, 4vw, 2.5rem);
+  line-height: 1.15;
+}
+.client-home__welcome .client-home__eyebrow {
+  color: rgb(var(--lt-orange));
+}
+.client-home__welcome .catalog-search {
+  width: 100%;
+  border-color: transparent;
+  background: #ffffff;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 22%);
+}
+@media (max-width: 640px) {
+  .client-home__welcome {
+    min-height: 0;
+    background:
+      linear-gradient(rgb(17 48 26 / 80%), rgb(17 48 26 / 88%)),
+      url('/images/livreur-accueil.jpg') 70% center / cover no-repeat,
+      #173d20;
+  }
 }
 .client-home__shortcut {
   border-color: rgb(var(--lt-line));
@@ -411,6 +459,18 @@
 .lt-app .restaurant-detail__overview h1,
 .lt-app .payment-page h1 {
   color: rgb(var(--lt-green-dark));
+}
+
+@media (max-width: 420px) {
+  .client-home__shortcut {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .client-home__shortcut-icon {
+    width: 38px;
+    height: 38px;
+  }
 }
 
 @media (max-width: 640px) {

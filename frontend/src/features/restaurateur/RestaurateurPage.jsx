@@ -1,5 +1,6 @@
 // Espace restaurateur (maquette « interfaces pro ») branche sur l'API :
 // F-13 restaurant, F-14 menu, F-40 alerte (rafraichissement 5 s), F-41/F-42 statuts, F-54 statistiques.
+import { DishImage } from '../../shared/components/DishImage.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Avatar } from '../../shared/components/Avatar.jsx';
@@ -998,7 +999,7 @@ export function RestaurateurPage() {
                       >
                         <div className="restaurant-dish__info">
                           {dish.photo ? (
-                            <img alt="" className="restaurant-dish__photo" src={dish.photo} />
+                            <DishImage className="restaurant-dish__photo" src={dish.photo} />
                           ) : (
                             <span aria-hidden="true" className="restaurant-dish__icon">
                               <Icon name="bowl" size={20} />

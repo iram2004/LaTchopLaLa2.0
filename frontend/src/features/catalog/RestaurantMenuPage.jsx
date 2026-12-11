@@ -11,6 +11,7 @@ import { AnimatedCheck } from '../../shared/components/AnimatedCheck.jsx';
 import { Card } from '../../shared/components/Card.jsx';
 import { EmptyState } from '../../shared/components/EmptyState.jsx';
 import { Icon } from '../../shared/components/Icon.jsx';
+import { RestaurantImage } from '../../shared/components/RestaurantImage.jsx';
 import { SkeletonList } from '../../shared/components/Skeleton.jsx';
 import { staggerProps } from '../../shared/components/stagger.js';
 import '../client/client.css';
@@ -262,7 +263,7 @@ export function RestaurantMenuPage() {
           {!loading && restaurant && (
             <>
               <header className="restaurant-detail__hero">
-                <img
+                <RestaurantImage
                   alt={`Photo du restaurant ${restaurant.name}`}
                   className="restaurant-detail__image"
                   decoding="async"

@@ -1,10 +1,11 @@
 import { Icon } from './Icon.jsx';
+import { RestaurantImage } from './RestaurantImage.jsx';
 
 export function RestaurantCard({ restaurant }) {
   return (
     <article className="restaurant-card">
       <div className="restaurant-card__image-wrap">
-        <img
+        <RestaurantImage
           alt={restaurant.imageAlt}
           className="restaurant-card__image"
           decoding="async"
@@ -25,7 +26,10 @@ export function RestaurantCard({ restaurant }) {
             <p className="restaurant-card__city">{restaurant.city}</p>
             <h3>{restaurant.name}</h3>
           </div>
-          <span className="restaurant-card__rating" aria-label={`Note : ${restaurant.rating} sur 5`}>
+          <span
+            className="restaurant-card__rating"
+            aria-label={`Note : ${restaurant.rating} sur 5`}
+          >
             <Icon name="star" size={15} />
             {restaurant.rating}
           </span>
